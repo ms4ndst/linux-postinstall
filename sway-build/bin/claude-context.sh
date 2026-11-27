@@ -10,7 +10,9 @@
 # Output: "CC <6-cell fill bar of the LEFT fraction> <tokens-left>" in
 # the v2.1-2 meters' style (10pt bar glyphs, gold filled / muted empty,
 # rose-pine love red once under 10% is left, same colours as the DISK
-# meter label). Tooltip: used/context window, model, project, idle time,
+# meter label). The widget also gets waybar class "halfday" (styled
+# the same red by the theme's CSS) once >= 80% of the configured
+# half-day cap is used - the "breaking point" warning. Tooltip: used/context window, model, project, idle time,
 # PLUS the rolling-7-day account-wide usage ("week (7d)") with
 # used/left when a cap is configured.
 #
@@ -307,6 +309,7 @@ else:
             % (wlabel, fmt(wtotal), fmt(wfresh)))
 
 hdlabel, hdstart = halfday_window()
+hdtotal, hdcap, halfday = 0, None, ""
 if hdlabel:
     _, hdtotal, hdfresh = window_totals(hdlabel, hdstart, HALFDAY_CACHE,
                                         HALFDAY_TTL)
@@ -320,13 +323,17 @@ if hdlabel:
         halfday = ("%s: %s tokens - %s fresh (no cap set; "
                    "~/.config/claude-context/halfday-limit)"
                    % (hdlabel, fmt(hdtotal), fmt(hdfresh)))
-else:
-    halfday = ""
+
+classes = []
+if ratio <= 0.10:
+    classes.append("critical")
+if hdcap and hdtotal >= 0.8 * hdcap:
+    classes.append("halfday")
 
 emit("CC %s %s" % (bar(round(ratio * CELLS), RED if ratio <= 0.10 else GOLD),
                   fmt(left)),
      "Claude Code context\n%s used of %s - %s left\nmodel: %s\n%s - idle %s\n%s\n%s"
      % (fmt(used), fmt(window), fmt(left), model, project,
         age(max(0, time.time() - mt)), halfday, week),
-     "critical" if ratio <= 0.10 else "")
+     " ".join(classes))
 PYEOF
