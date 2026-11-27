@@ -43,6 +43,17 @@
 #                (cached in ~/.cache/claude-context/halfday.json, 10min
 #                TTL; transcript sums approximate Anthropic's own
 #                accounting, so the % may drift a little from /usage).
+#   plan (server): Claude Desktop polls the account-wide usage
+#                percentages every 15 min into
+#                ~/.config/Claude/plan-usage-history.json ("fh" =
+#                five-hour window, "sd" = seven days) - the only
+#                local source that includes web/desktop CHAT usage,
+#                which never touches the CLI transcripts. Its "plan"
+#                tooltip line shows those numbers with the sample
+#                age, and the red halfday class prefers a fresh
+#                (<45 min) server sample over the transcript
+#                estimate. Needs the desktop app running to stay
+#                fresh.
 #
 # The context window itself is not in the transcript either, so it is
 # taken from a model map (claude-opus-* => 1M, claude-sonnet-*/haiku =>
@@ -70,6 +81,8 @@ CONF_DIR = os.path.expanduser("~/.config/claude-context")
 WEEK_CACHE = os.path.expanduser("~/.cache/claude-context/weekly.json")
 HALFDAY_CACHE = os.path.expanduser("~/.cache/claude-context/halfday.json")
 HALFDAY_ANCHORS = "06:00 11:40"
+PLAN_CACHE = os.path.expanduser("~/.config/Claude/plan-usage-history.json")
+PLAN_FRESH = 2700  # a server sample counts for the red class this long
 _WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday",
              "saturday", "sunday")
 
@@ -220,6 +233,26 @@ def window_totals(label, cutoff_local, cache_path, ttl):
     return label, total, fresh
 
 
+def plan_usage():
+    """(fh_pct, sd_pct, sample age secs) from Claude Desktop's
+    plan-usage-history.json: the desktop app polls the server every
+    15 min and stores the account-wide usage percentages - the only
+    local source that includes web/desktop chat usage."""
+    try:
+        with open(PLAN_CACHE) as f:
+            samples = json.load(f).get("samples") or []
+        if not samples:
+            return None
+        s = samples[-1]
+        u = s.get("u") or {}
+        if u.get("fh") is None or u.get("sd") is None:
+            return None
+        return (int(u["fh"]), int(u["sd"]),
+                max(0, time.time() - s["t"] / 1000.0))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def fmt(n):
     if n >= 1000000000:
         return "%.1fB" % (n / 1000000000.0)
@@ -341,16 +374,30 @@ if hdlabel:
                    "~/.config/claude-context/halfday-limit)"
                    % (hdlabel, fmt(hdtotal), fmt(hdfresh)))
 
+plan = plan_usage()
+if plan:
+    plan_line = ("plan (server, incl. chat): 5h window %d%% - 7d %d%%"
+                 " (sampled %s ago)" % (plan[0], plan[1], age(plan[2])))
+else:
+    plan_line = ""
+
 classes = []
 if ratio <= 0.10:
     classes.append("critical")
-if hdcap and hdtotal >= 0.8 * hdcap:
+if plan and plan[2] < PLAN_FRESH:
+    # fresh server sample: the authoritative half-day breaking point
+    if plan[0] >= 80:
+        classes.append("halfday")
+elif hdcap and hdtotal >= 0.8 * hdcap:
     classes.append("halfday")
 
 emit("CC %s %s" % (bar(round(ratio * CELLS), RED if ratio <= 0.10 else GOLD),
                   fmt(left)),
-     "Claude Code context\n%s used of %s - %s left\nmodel: %s\n%s - idle %s\n%s\n%s"
-     % (fmt(used), fmt(window), fmt(left), model, project,
-        age(max(0, time.time() - mt)), halfday, week),
+     "\n".join(filter(None, [
+         "Claude Code context",
+         "%s used of %s - %s left" % (fmt(used), fmt(window), fmt(left)),
+         "model: %s" % model,
+         "%s - idle %s" % (project, age(max(0, time.time() - mt))),
+         halfday, plan_line, week])),
      " ".join(classes))
 PYEOF
