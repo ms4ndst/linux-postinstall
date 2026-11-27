@@ -9,6 +9,7 @@
 #   set-screensaver-text.sh                  # prompts for text or an image path
 #   set-screensaver-text.sh "some text"      # renders that text directly
 #   set-screensaver-text.sh path/to/logo.png # converts that image directly (png/svg/jpg/...)
+#                                             # ~ and quoted/drag-dropped paths work too
 #
 # Image mode is a monochrome silhouette render (1-bit threshold, no
 # grayscale/color survives) - great for logos/icons/simple line art, same
@@ -43,6 +44,21 @@ fi
 if [ -z "$INPUT" ]; then
   echo "Nothing entered, leaving $LOGO unchanged." >&2
   exit 1
+fi
+
+# Accept paths exactly as they get typed or drag-dropped: strip
+# wrapping quotes and expand a leading ~. Neither the read prompt nor
+# a quoted argument expands ~, and an unexpanded path fails the -f
+# test below - falling through to text mode and rendering the file
+# NAME as the art instead of the image.
+case "$INPUT" in
+  \"*\"|\'*\') INPUT="${INPUT#?}"; INPUT="${INPUT%?}" ;;
+esac
+if [ "$INPUT" = "~" ]; then
+  INPUT="$HOME"
+elif [ "${INPUT:0:2}" = "~/" ]; then
+  INPUT="$HOME/${INPUT:2}"  # slice, not ${INPUT#~}: the ~ pattern
+  # tilde-expands inside ${#} and strips nothing
 fi
 
 TMP_PNG="$(mktemp --suffix=.png)"
