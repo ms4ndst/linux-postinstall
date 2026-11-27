@@ -2,8 +2,11 @@
 # Waybar custom/claude-context backend: how many context tokens the
 # CURRENT Claude Code session still has left. Claude Code appends a
 # usage record to its transcript jsonl with every response, so "the
-# current session" = the most recently touched
-# ~/.claude/projects/<project>/<uuid>.jsonl; the widget polls it
+# current session" = the transcript with the NEWEST usage record among
+# the most recently modified ~/.claude/projects/<project>/<uuid>.jsonl
+# (mtime alone is not enough: the session picker/resume preview
+# touches old transcripts without appending records, which would oust
+# the live session for a stale one). The widget polls it
 # (waybar "interval" below) and re-reads only the tail of the file, so
 # the number is fresh without rescanning anything.
 #
@@ -245,6 +248,8 @@ def bar(filled, colour):
 
 
 def last_usage(path):
+    """(model, used, record timestamp) of the newest non-sidechain
+    usage record in the file's tail."""
     size = os.path.getsize(path)
     for tail in TAILS:
         with open(path, "rb") as f:
@@ -272,19 +277,25 @@ def last_usage(path):
                     + usage.get("cache_creation_input_tokens", 0)
                     + usage.get("cache_read_input_tokens", 0)
                     + usage.get("output_tokens", 0))
-            return msg.get("model", ""), used
+            return msg.get("model", ""), used, (d.get("timestamp") or "")
         if size <= tail:
             break  # whole file read - no point growing the window
-    return "", 0
+    return "", 0, ""
 
 
-sessions = glob.glob(os.path.expanduser("~/.claude/projects/*/*.jsonl"))
+sessions = sorted(glob.glob(os.path.expanduser("~/.claude/projects/*/*.jsonl")),
+                 key=lambda p: os.path.getmtime(p), reverse=True)
 if not sessions:
     emit("CC " + bar(0, MUTED) + " -",
          "Claude Code: no sessions found on this machine")
     raise SystemExit
-path = max(sessions, key=lambda p: os.path.getmtime(p))
-model, used = last_usage(path)
+# Newest usage record wins among the most recently modified files:
+# a merely-touched old transcript must not displace the live session.
+model, used, rec_ts, path = "", 0, "", None
+for cand in sessions[:8]:
+    m, u, ts = last_usage(cand)
+    if m and ts > rec_ts:
+        model, used, rec_ts, path = m, u, ts, cand
 if not model:
     emit("CC " + bar(0, MUTED) + " -",
          "Claude Code: session found but no response yet")
@@ -293,8 +304,14 @@ if not model:
 window = window_for(model)
 left = max(0, window - used)
 ratio = left / float(window)
-mt = os.path.getmtime(path)
 project = os.path.basename(os.path.dirname(path)).lstrip("-")
+# Idle time from the usage record itself: a picker-touch would make
+# the file look minutes fresh while the record is weeks old.
+try:
+    mt = datetime.datetime.fromisoformat(
+        rec_ts.replace("Z", "+00:00")).timestamp()
+except ValueError:
+    mt = os.path.getmtime(path)
 
 wlabel, wtotal, wfresh = window_totals(*(week_window() + (WEEK_CACHE,
                                                           WEEK_TTL)))
