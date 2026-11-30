@@ -42,6 +42,7 @@ BIN_SCRIPTS = (
     "ai-window-toggle.sh", "claude-desktop-toggle.sh", "mistral-vibe-toggle.sh",
     # toggles / widgets backends
     "caffeine-toggle.sh", "caffeine-state.sh", "dnd-toggle.sh", "dnd-indicator.sh",
+    "claude-context.sh",
     "wifi-toggle.sh", "wifi-menu.sh", "software-update.sh", "notification-center.sh",
     "blueman-applet-guard.sh", "fix-mx-scroll.sh", "battwatch.sh", "weather-float.sh",
     # screensaver / power / theme switchers / menus

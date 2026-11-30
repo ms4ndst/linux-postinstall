@@ -209,7 +209,7 @@ sudo dnf install -y \
   solaar solaar-udev \
   pipx \
   jetbrains-mono-fonts \
-  plymouth-plugin-script plymouth-theme-spinner
+  plymouth-plugin-script
 
 # power-profiles-daemon backs the waybar power-profiles-daemon module in
 # the HANCORE themes - but tuned-ppd (Fedora's tuned-based power-profiles
@@ -1235,7 +1235,7 @@ def adapt_config(cfg, name):
         dblk.setdefault("states", {})["warning"] = 80
 
     # 3f2c. v2.1-2 (user request): make #disk match this theme's cpu/mem/vol
-    #       widgets - a 10-segment fill bar in orange, label + bar - instead of
+    #       widgets - a fill bar in orange, label + bar - instead of
     #       the usage-gauge above. cpu/mem/vol get their bar from a `format-icons`
     #       array keyed by {icon}, but waybar's DISK module has no format-icons /
     #       {icon} support (only {percentage_used} + states), so the bar is built
@@ -1243,12 +1243,15 @@ def adapt_config(cfg, name):
     #       colour (orange filled, muted empty - same muted #6e6a86 the other
     #       meters use for their 0 level); the "DISK"/"%" label is coloured by the
     #       "v2.1-2" entry in THEME_CSS_PATCHES. Replaces the gauge config above.
+    #       (The disk bar now ships 6 cells and thresholds - previously
+    #       10 - narrowed by 3f2d below to fit the CC meter in the row.)
     if name == "v2.1-2":
         _ORANGE, _EMPTY = "#f2b35c", "#6e6a86"
+        _CELLS = 6
 
         def _dbar(filled, colour):
             return ("<span size='10pt' color='%s'>%s%s</span>"
-                    % (colour, "█" * filled, "░" * (10 - filled)))
+                    % (colour, "█" * filled, "░" * (_CELLS - filled)))
 
         _disk = {
             "interval": 30,
@@ -1256,11 +1259,45 @@ def adapt_config(cfg, name):
             "format": "DISK %s {percentage_used}%%" % _dbar(0, _EMPTY),
             "states": {},
         }
-        for _i, _thr in enumerate((10, 20, 30, 40, 50, 60, 70, 80, 90, 95)):
+        for _i, _thr in enumerate((15, 30, 45, 60, 75, 90)):
             _st = "u%d" % _thr
             _disk["states"][_st] = _thr
             _disk["format-" + _st] = "DISK %s {percentage_used}%%" % _dbar(_i + 1, _ORANGE)
         cfg["disk"] = _disk
+
+        # 3f2d. v2.1-2 (user request): add a Claude Code context meter in
+        #       front of MEM - "CC <fill bar> <tokens-left>" - backed by
+        #       ~/.local/bin/claude-context.sh (reads Claude Code's own
+        #       session transcripts, so the number follows the live
+        #       session; bar/colour logic lives in that script) - and
+        #       narrow this theme's cpu/mem/vol meters from 10 to 6 cells
+        #       so the row keeps its width with the extra widget. Same
+        #       inline-Pango-colour cell style as 3f2c's disk bar.
+        for _mk, _fill in (("memory", "#c4a7e7"), ("cpu", "#ebbcba"),
+                           ("pulseaudio", "#9ccfd8")):
+            _blk = cfg.get(_mk)
+            if isinstance(_blk, dict):
+                _blk["format-icons"] = ([_dbar(0, _EMPTY)] +
+                                        [_dbar(_n, _fill) for _n in range(1, _CELLS + 1)])
+        cfg["custom/claude-context"] = {
+            "exec": "~/.local/bin/claude-context.sh",
+            "interval": 10,
+            "return-type": "json",
+            "tooltip": True,
+        }
+        # In front of MEM (the request's placement) where the memory module
+        # lives in this theme's layouts; else at the front of modules-right.
+        for _lk in LAYOUT_KEYS:
+            _arr = cfg.get(_lk)
+            if isinstance(_arr, list) and "memory" in _arr:
+                _arr.insert(_arr.index("memory"), "custom/claude-context")
+                break
+        else:
+            _right = cfg.get("modules-right")
+            if not isinstance(_right, list):
+                _right = []
+                cfg["modules-right"] = _right
+            _right.insert(0, "custom/claude-context")
 
     # 3f3. Vertical bars (position left/right): most widgets are icons or
     #      \n-stacked, but the mpris now-playing text ("<icon> artist - title")
@@ -1924,10 +1961,23 @@ THEME_CSS_PATCHES = {
     # fill-bar meter in orange. The bar glyphs carry their own inline Pango colour;
     # this colours the "DISK"/"%" label orange too so the whole widget reads orange.
     # Appended last, so it wins over the universal `window#waybar #disk { @TEXT@ }`.
+    # The custom/claude-context meter (3f2d) follows the same treatment: its "CC"
+    # label gold to match its own bar glyphs, rose-pine love red once the live
+    # session's context is exhausted enough that the script flags .critical,
+    # or once >= 80% of the configured half-day cap is used (.halfday).
     "v2.1-2": (
-        "/* --- appended by this rice's installer: orange disk meter label --- */\n"
+        "/* --- appended by this rice's installer: v2.1-2 meter labels --- */\n"
         "window#waybar #disk {\n"
         "  color: #f2b35c;\n"
+        "}\n"
+        "window#waybar #custom-claude-context {\n"
+        "  color: #f2b35c;\n"
+        "}\n"
+        "window#waybar #custom-claude-context.critical {\n"
+        "  color: #eb6f92;\n"
+        "}\n"
+        "window#waybar #custom-claude-context.halfday {\n"
+        "  color: #eb6f92;\n"
         "}\n"
     ),
 }
@@ -3031,29 +3081,30 @@ RICE_EOF
 chmod +x "$BIN/screenshot-tool.sh"
 cat > "$BIN/set-boot-splash-text.sh" <<'RICE_EOF'
 #!/usr/bin/env bash
-# Set the boot-splash (Plymouth) text - the wordmark you see while the machine
-# boots and at the LUKS decrypt prompt (stock Fedora shows the "Fedora" logo
-# there; OpenMandriva its own). This renders your text to the watermark of a
-# self-contained "rice-splash" Plymouth theme - a spinner-based theme that keeps
-# the firmware/OEM logo (UseFirmwareBackground) and the boot spinner, and only
-# swaps the bottom wordmark - then makes it the active theme and rebuilds the
-# initramfs so it shows on the NEXT boot.
+# Set the boot splash (Plymouth) - what you see while the machine boots and at
+# the LUKS decrypt prompt. Two choices, both using the same layout: a large
+# pixel-art wordmark with a Catppuccin Mocha rainbow gradient in the middle of
+# the screen, and the lock icon + password box directly beneath it.
 #
-# Needs root: Plymouth themes live under /usr/share and the text is baked into
-# the initramfs (dracut), so this calls sudo - run it from a terminal so the
-# password prompt works. The super+alt+space app menu launches it in kitty for
-# exactly that reason.
+#   1) Original splash - the wordmark is the distro name (e.g. "FEDORA")
+#   2) Custom text     - the wordmark is whatever you type
+#
+# The theme ("rice-splash") is an Omarchy-style Plymouth *script* theme
+# (github.com/basecamp/omarchy, MIT - its bullet/entry/lock/progress assets and
+# .script logic are reused, recolored to Mocha). The wordmark is rendered fresh
+# each time: JetBrains Mono ExtraBold at a small size, alpha-thresholded to kill
+# anti-aliasing, upscaled nearest-neighbor for hard pixel edges, then filled
+# with a mauve -> pink -> red -> peach -> yellow -> green -> teal -> sky ->
+# blue -> lavender gradient.
+#
+# Needs root: Plymouth themes live under /usr/share and the splash is baked
+# into the initramfs (dracut), so this calls sudo - run it from a terminal. The
+# super+alt+space app menu launches it in kitty for exactly that reason.
 #
 # Usage:
-#   set-boot-splash-text.sh                  # interactive menu
-#   set-boot-splash-text.sh "My Laptop"      # set this exact text
-#   set-boot-splash-text.sh --default        # revert the text to the distro name
-#   set-boot-splash-text.sh --stock          # restore the stock boot splash
-#
-# Reverting (--default) keeps the rice-splash theme but re-renders the wordmark
-# from /etc/os-release (PRETTY_NAME, e.g. "Fedora Linux"). --stock instead points
-# Plymouth back at the distro's own default theme and rebuilds, undoing this tool
-# entirely.
+#   set-boot-splash-text.sh               # interactive menu (1 original / 2 custom)
+#   set-boot-splash-text.sh --default     # original splash (distro name)
+#   set-boot-splash-text.sh "My Laptop"   # custom text
 set -euo pipefail
 
 THEMES=/usr/share/plymouth/themes
@@ -3061,152 +3112,423 @@ RICE="rice-splash"
 RICE_DIR="$THEMES/$RICE"
 CONF=/etc/plymouth/plymouthd.conf
 STATE="$HOME/.config/rice/boot-splash-text"   # last text we rendered (for display)
-# Catppuccin Mocha, matching the rest of the rice.
-FG="#cdd6f4"; BG="0x1e1e2e"
+MAX_W=1400                                    # cap the wordmark width (px)
 
 note()  { printf '\033[1;35m[boot-splash]\033[0m %s\n' "$*"; }
 warn()  { printf '\033[1;33m[boot-splash]\033[0m %s\n' "$*" >&2; }
 die()   { printf '\033[1;31m[boot-splash]\033[0m %s\n' "$*" >&2; exit 1; }
 
-# ImageMagick 7 is `magick`; 6 is `convert`.
-if command -v magick >/dev/null 2>&1; then IM=(magick)
-elif command -v convert >/dev/null 2>&1; then IM=(convert)
+# ImageMagick 7 is `magick`; 6 is `convert` (+ `identify`).
+if command -v magick >/dev/null 2>&1; then IM=(magick); ID=(magick identify)
+elif command -v convert >/dev/null 2>&1; then IM=(convert); ID=(identify)
 else die "ImageMagick not found (need 'magick' or 'convert'). Install it and retry."; fi
 
 command -v plymouth-set-default-theme >/dev/null 2>&1 \
   || die "plymouth-set-default-theme not found - is Plymouth installed?"
 
-distro_name() { ( . /etc/os-release 2>/dev/null; printf '%s' "${PRETTY_NAME:-${NAME:-Linux}}" ); }
+# "Fedora Linux" -> "FEDORA", "OpenMandriva Lx" -> "OPENMANDRIVA".
+distro_word() {
+  ( . /etc/os-release 2>/dev/null; n="${NAME:-Linux}"; n="${n%% *}"; printf '%s' "${n^^}" )
+}
 
-# Resolve the rice font (JetBrainsMono Nerd bold), else any bold monospace.
-FONT="$(fc-match -f '%{file}' 'JetBrainsMono Nerd Font:style=Bold' 2>/dev/null || true)"
-[ -n "$FONT" ] && [ -f "$FONT" ] || FONT="$(fc-match -f '%{file}' 'monospace:style=Bold' 2>/dev/null || true)"
+# JetBrains Mono ExtraBold (plain or Nerd), else any bold monospace.
+FONT=""
+for f in 'JetBrains Mono:style=ExtraBold' 'JetBrainsMono Nerd Font:style=ExtraBold' \
+         'JetBrains Mono:style=Bold' 'monospace:style=Bold'; do
+  c="$(fc-match -f '%{file}' "$f" 2>/dev/null || true)"
+  if [ -n "$c" ] && [ -f "$c" ]; then FONT="$c"; break; fi
+done
 
-# Render <text> to a Plymouth watermark PNG at <out> (light text, transparent bg,
-# trimmed, capped in size so a long name can't overflow the splash).
-render_watermark() {
-  local text="$1" out="$2" fontargs=()
+# Render <text> as the pixel-art gradient wordmark at <out>.
+render_wordmark() {
+  local text="$1" out="$2" t w h scale fontargs=()
   [ -n "$FONT" ] && fontargs=(-font "$FONT")
-  "${IM[@]}" -background none "${fontargs[@]}" -fill "$FG" -pointsize 64 \
-    label:"$text" -trim +repage \
-    -bordercolor none -border 8 \
-    -resize '900x120>' \
-    "$out" 2>/dev/null || die "ImageMagick failed to render the wordmark."
+  t="$(mktemp -d)"
+  "${IM[@]}" -background none "${fontargs[@]}" -fill white -pointsize 28 \
+    label:"$text" -trim +repage -channel A -threshold 50% +channel "$t/small.png" \
+    2>/dev/null || { rm -rf "$t"; die "ImageMagick failed to render the wordmark."; }
+  w="$("${ID[@]}" -format '%w' "$t/small.png")"
+  # 8x pixel scale like the original, smaller for long text so it fits.
+  scale=$(( MAX_W / (w > 0 ? w : 1) )); [ "$scale" -gt 8 ] && scale=8; [ "$scale" -lt 2 ] && scale=2
+  "${IM[@]}" "$t/small.png" -filter point -resize "$((scale * 100))%" +repage "$t/mask.png"
+  read -r w h < <("${ID[@]}" -format '%w %h\n' "$t/mask.png")
+  "${IM[@]}" xc:'#cba6f7' xc:'#f5c2e7' xc:'#f38ba8' xc:'#fab387' xc:'#f9e2af' \
+    xc:'#a6e3a1' xc:'#94e2d5' xc:'#89dceb' xc:'#89b4fa' xc:'#b4befe' +append \
+    -filter triangle -resize "${w}x${h}!" "$t/grad.png"
+  "${IM[@]}" "$t/grad.png" "$t/mask.png" -compose CopyOpacity -composite +repage "$out"
+  rm -rf "$t"
   [ -s "$out" ] || die "Rendered wordmark is empty."
 }
 
-# Create the rice-splash theme (once) from the stock spinner theme, keeping the
-# firmware logo + spinner and only owning our own watermark.
-ensure_theme() {
-  [ -f "$RICE_DIR/$RICE.plymouth" ] && return 0
-  note "Creating the rice-splash Plymouth theme (first run)..."
-  sudo mkdir -p "$RICE_DIR"
-  # Copy the spinner theme's images (spinner/throbber frames, entry/lock/bullet,
-  # keymaps) if present, but NOT its watermark - we render our own. If no spinner
-  # theme is installed (some distros package it differently), fall back to a
-  # watermark-only splash rather than failing.
-  if [ -d "$THEMES/spinner" ]; then
-    sudo sh -c "cp -f '$THEMES/spinner/'*.png '$RICE_DIR/' 2>/dev/null; rm -f '$RICE_DIR/watermark.png'"
-  else
-    warn "No 'spinner' theme found - the splash will show the firmware logo + your text, without the boot spinner animation."
-  fi
-  sudo tee "$RICE_DIR/$RICE.plymouth" >/dev/null <<EOF
+# Write the full theme (always - also replaces the older two-step rice-splash).
+write_theme() {   # <logo.png>
+  local logo="$1" tmp
+  tmp="$(mktemp -d)"
+  cat > "$tmp/$RICE.plymouth" <<PLYEOF
 [Plymouth Theme]
-Name=rice-splash
-Description=Rice boot splash - spinner + firmware logo with a customizable wordmark
-ModuleName=two-step
+Name=$RICE
+Description=Rice boot splash - pixel-art gradient wordmark with the password entry beneath it
+ModuleName=script
 
-[two-step]
-Font=Cantarell 12
-TitleFont=Cantarell Light 30
+[script]
 ImageDir=$RICE_DIR
-DialogHorizontalAlignment=.5
-DialogVerticalAlignment=.382
-TitleHorizontalAlignment=.5
-TitleVerticalAlignment=.382
-HorizontalAlignment=.5
-VerticalAlignment=.7
-WatermarkHorizontalAlignment=.5
-WatermarkVerticalAlignment=.96
-Transition=none
-TransitionDuration=0.0
-BackgroundStartColor=$BG
-BackgroundEndColor=$BG
-ProgressBarBackgroundColor=0x606060
-ProgressBarForegroundColor=0xffffff
-MessageBelowAnimation=true
-UseFirmwareBackground=true
-DialogClearsFirmwareBackground=true
+ScriptFile=$RICE_DIR/$RICE.script
+ConsoleLogBackgroundColor=0x1e1e2e
+MonospaceFont=Noto Sans 11
+Font=Noto Sans 11
+PLYEOF
+  cat > "$tmp/$RICE.script" <<'SCRIPTEOF'
+# Rice boot splash - Omarchy-style Plymouth script (MIT, github.com/basecamp/omarchy)
 
-[boot-up]
-UseEndAnimation=false
-UseFirmwareBackground=true
+Window.SetBackgroundTopColor(0.118, 0.118, 0.180);
+Window.SetBackgroundBottomColor(0.118, 0.118, 0.180);
 
-[shutdown]
-UseEndAnimation=false
+logo.image = Image("logo.png");
+logo.sprite = Sprite(logo.image);
+logo.sprite.SetX(Window.GetWidth() / 2 - logo.image.GetWidth() / 2);
+logo.sprite.SetY(Window.GetHeight() / 2 - logo.image.GetHeight() / 2);
+logo.sprite.SetOpacity(1);
 
-[reboot]
-UseEndAnimation=false
-EOF
+# Use these to adjust the progress bar timing
+global.fake_progress_limit = 0.7;  # Target percentage for fake progress (0.0 to 1.0)
+global.fake_progress_duration = 15.0;  # Duration in seconds to reach limit
+
+# Progress bar animation variables
+global.animation_frame = 0;
+global.fake_progress = 0.0;
+global.real_progress = 0.0;
+global.fake_progress_active = 0;
+global.fake_progress_start_time = 0.0;  # Track when fake progress started
+global.password_shown = 0;  # Track if password dialog has been shown
+global.max_progress = 0.0;  # Track the maximum progress reached to prevent backwards movement
+
+fun refresh_callback() {
+  global.animation_frame++;
+
+  # Animate fake progress to limit over time with easing
+  if (global.fake_progress_active == 1) {
+    # Calculate elapsed time since start
+    elapsed_time = global.animation_frame / 50.0;  # Convert frames to seconds (50 FPS)
+
+    # Calculate linear progress ratio (0 to 1) based on time
+    time_ratio = elapsed_time / global.fake_progress_duration;
+    if (time_ratio > 1.0) time_ratio = 1.0;
+
+    # Apply easing curve: ease-out quadratic
+    # Formula: 1 - (1 - x)^2
+    eased_ratio = 1 - ((1 - time_ratio) * (1 - time_ratio));
+
+    # Calculate fake progress based on eased ratio
+    global.fake_progress = eased_ratio * global.fake_progress_limit;
+
+    # Update progress bar with fake progress
+    update_progress_bar(global.fake_progress);
+  }
 }
 
-apply_theme() {   # <theme-name>
-  local theme="$1"
-  # plymouthd.conf's [Daemon] Theme= overrides the default symlink; set it so the
-  # choice is unambiguous (this machine had a dangling catppuccin-mocha override).
+Plymouth.SetRefreshFunction(refresh_callback);
+
+#----------------------------------------- Helper Functions --------------------------------
+
+fun update_progress_bar(progress) {
+  # Only update if progress is moving forward
+  if (progress > global.max_progress) {
+    global.max_progress = progress;
+
+    width = Math.Int(progress_bar.original_image.GetWidth() * progress);
+    if (width < 1) width = 1;  # Ensure minimum width of 1 pixel
+
+    progress_bar.image = progress_bar.original_image.Scale(width, progress_bar.original_image.GetHeight());
+    progress_bar.sprite.SetImage(progress_bar.image);
+  }
+}
+
+fun show_progress_bar() {
+  progress_box.sprite.SetOpacity(1);
+  progress_bar.sprite.SetOpacity(1);
+}
+
+fun hide_progress_bar() {
+  progress_box.sprite.SetOpacity(0);
+  progress_bar.sprite.SetOpacity(0);
+}
+
+fun show_password_dialog() {
+  lock.sprite.SetOpacity(1);
+  entry.sprite.SetOpacity(1);
+}
+
+fun hide_password_dialog() {
+  lock.sprite.SetOpacity(0);
+  entry.sprite.SetOpacity(0);
+
+  for (index = 0; bullet.sprites[index]; index++) {
+    bullet.sprites[index].SetOpacity(0);
+  }
+}
+
+fun start_fake_progress() {
+  global.fake_progress_active = 1;
+
+  # Reset fake progress
+  global.animation_frame = 0;
+  global.max_progress = 0.0;
+  global.fake_progress = 0.0;
+  global.fake_progress_start_time = 0.0;
+}
+
+fun stop_fake_progress() {
+  global.fake_progress_active = 0;
+}
+
+#----------------------------------------- Dialogue --------------------------------
+
+lock.image = Image("lock.png");
+entry.image = Image("entry.png");
+bullet.image = Image("bullet.png");
+
+entry.sprite = Sprite(entry.image);
+entry.x = Window.GetWidth() / 2 - entry.image.GetWidth() / 2;
+entry.y = logo.sprite.GetY() + logo.image.GetHeight() + 40;
+entry.sprite.SetPosition(entry.x, entry.y, 10001);
+entry.sprite.SetOpacity(0);
+
+# Scale lock to be slightly shorter than entry field height
+# Original lock is 84x96, entry height determines scale
+lock_height = entry.image.GetHeight() * 0.8;
+lock_scale = lock_height / 96;
+lock_width = 84 * lock_scale;
+
+scaled_lock = lock.image.Scale(lock_width, lock_height);
+lock.sprite = Sprite(scaled_lock);
+lock.x = entry.x - lock_width - 15;
+lock.y = entry.y + entry.image.GetHeight() / 2 - lock_height / 2;
+lock.sprite.SetPosition(lock.x, lock.y, 10001);
+lock.sprite.SetOpacity(0);
+
+# Bullet array
+bullet.sprites = [];
+
+fun display_normal_callback() {
+  hide_password_dialog();
+
+  # Get current mode
+  mode = Plymouth.GetMode();
+
+  # Only show progress bar for boot and resume modes
+  if ((mode == "boot" || mode == "resume") && global.password_shown == 1) {
+    show_progress_bar();
+    start_fake_progress();
+  }
+}
+
+fun display_password_callback(prompt, bullets) {
+  global.password_shown = 1;  # Mark that password dialog has been shown
+
+  # Stop fake progress when password dialog appears
+  stop_fake_progress();
+  hide_progress_bar();
+  show_password_dialog();
+
+  # Clear all bullets first
+  for (index = 0; bullet.sprites[index]; index++) {
+    bullet.sprites[index].SetOpacity(0);
+  }
+
+  # Create and show bullets for current password (max 21)
+  max_bullets = 21;
+  bullets_to_show = bullets;
+  if (bullets_to_show > max_bullets) {
+    bullets_to_show = max_bullets;
+  }
+
+  for (index = 0; index < bullets_to_show; index++) {
+    if (!bullet.sprites[index]) {
+      # Scale bullet image to 7x7 pixels
+      scaled_bullet = bullet.image.Scale(7, 7);
+      bullet.sprites[index] = Sprite(scaled_bullet);
+      bullet.x = entry.x + 20 + index * (7 + 5);
+      bullet.y = entry.y + entry.image.GetHeight() / 2 - 3.5;
+      bullet.sprites[index].SetPosition(bullet.x, bullet.y, 10002);
+    }
+
+    bullet.sprites[index].SetOpacity(1);
+  }
+}
+
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+
+#----------------------------------------- Progress Bar --------------------------------
+
+progress_box.image = Image("progress_box.png");
+progress_box.sprite = Sprite(progress_box.image);
+
+progress_box.x = Window.GetWidth() / 2 - progress_box.image.GetWidth() / 2;
+progress_box.y = entry.y + entry.image.GetHeight() / 2 - progress_box.image.GetHeight() / 2;
+progress_box.sprite.SetPosition(progress_box.x, progress_box.y, 0);
+progress_box.sprite.SetOpacity(0);
+
+progress_bar.original_image = Image("progress_bar.png");
+progress_bar.sprite = Sprite();
+progress_bar.image = progress_bar.original_image.Scale(1, progress_bar.original_image.GetHeight());
+
+progress_bar.x = Window.GetWidth() / 2 - progress_bar.original_image.GetWidth() / 2;
+progress_bar.y = progress_box.y + (progress_box.image.GetHeight() - progress_bar.original_image.GetHeight()) / 2;
+progress_bar.sprite.SetPosition(progress_bar.x, progress_bar.y, 1);
+progress_bar.sprite.SetOpacity(0);
+
+fun progress_callback(duration, progress) {
+  # Track when fake progress starts
+  # Needed because duration and progress freeze during drive decryption
+  if (global.fake_progress_start_time == 0.0) {
+    global.fake_progress_start_time = duration;
+  }
+
+  global.real_progress = progress;
+
+  # Use real progress once its unfrozen and exceeds fake progress
+  if (duration > global.fake_progress_start_time && progress > global.fake_progress) {
+    stop_fake_progress();
+    update_progress_bar(progress);
+  }
+}
+
+Plymouth.SetBootProgressFunction(progress_callback);
+
+#----------------------------------------- Message --------------------------------
+
+message_sprite = Sprite();
+message_sprite.SetPosition(10, 10, 10000);
+
+fun display_message_callback(text) {
+  message = Image.Text(text, 1, 1, 1);
+  message_sprite.SetImage(message);
+  message_sprite.SetOpacity(1);
+}
+
+fun hide_message_callback(text) {
+  message_sprite.SetOpacity(0);
+}
+
+Plymouth.SetDisplayMessageFunction(display_message_callback);
+Plymouth.SetHideMessageFunction(hide_message_callback);
+SCRIPTEOF
+  base64 -d > "$tmp/bullet.png" <<'B64EOF'
+iVBORw0KGgoAAAANSUhEUgAAAA4AAAAOBAMAAADtZjDiAAAAIGNIUk0AAHomAACAhAAA+gAAAIDo
+AAB1MAAA6mAAADqYAAAXcJy6UTwAAAAkUExURc3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W
+9M3W9P///1tQ9skAAAAKdFJOUwAaiNX5WvL+1Pi2UgdyAAAAAWJLR0QLH9fEwAAAAAd0SU1FB+oJ
+BAwZKrDY/sgAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjYtMDktMDRUMTI6MjM6NTQrMDA6MDCGuJGg
+AAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI2LTA5LTA0VDEyOjIzOjU0KzAwOjAw9+UpHAAAACh0RVh0
+ZGF0ZTp0aW1lc3RhbXAAMjAyNi0wOS0wNFQxMjoyNTo0MiswMDowMAKUTSAAAABDSURBVAjXY2Bg
+VHYxEmBgYAhbtWpVKgMDa9WqVauWBzCIrQKBRAYtML2IoQtMr2DwAtMrofQSuDhMHUwfzByYuVB7
+AECVLwrIOLMnAAAAAElFTkSuQmCC
+B64EOF
+  base64 -d > "$tmp/entry.png" <<'B64EOF'
+iVBORw0KGgoAAAANSUhEUgAAAR4AAAAwBAMAAAA1NggXAAAAIGNIUk0AAHomAACAhAAA+gAAAIDo
+AAB1MAAA6mAAADqYAAAXcJy6UTwAAAAPUExURc3W9M3W9M3W9M3W9P///zoVMFEAAAADdFJOUyiV
+Db6v0WQAAAABYktHRASPaNlRAAAAB3RJTUUH6gkEDBkqsNj+yAAAACV0RVh0ZGF0ZTpjcmVhdGUA
+MjAyNi0wOS0wNFQxMjoyMzo1NCswMDowMIa4kaAAAAAldEVYdGRhdGU6bW9kaWZ5ADIwMjYtMDkt
+MDRUMTI6MjM6NTQrMDA6MDD35SkcAAAAKHRFWHRkYXRlOnRpbWVzdGFtcAAyMDI2LTA5LTA0VDEy
+OjI1OjQyKzAwOjAwApRNIAAAAFxJREFUWMPt2UEVgDAMRMHgAIgCcNBX/956pgJIDrMK5u31x3F1
+2hk5O21EVl/y2Yi83z57eHh4eHh4eHh4eHh4eHgajIeHh4eHh4fnD091Ith7QXVC2XpKs960AMBz
+eeQ4rySWAAAAAElFTkSuQmCC
+B64EOF
+  base64 -d > "$tmp/lock.png" <<'B64EOF'
+iVBORw0KGgoAAAANSUhEUgAAAFQAAABgCAMAAAC0XqVIAAAAIGNIUk0AAHomAACAhAAA+gAAAIDo
+AAB1MAAA6mAAADqYAAAXcJy6UTwAAAFNUExURc3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W
+9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W
+9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W
+9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W
+9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W
+9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W9M3W
+9M3W9M3W9M3W9M3W9M3W9P///wWUAcQAAABtdFJOUwACLlqAnq+7C12s7Sic9CGo/gZ798pF71f6
+RyPyB82FrnlVRMRRteFMMbIRq50DFPtr3A3AQgj4t0FAb+IBlZm5YcU70SrgIF6m1PAKg93z8QTP
+aN46lgzqNvw5okgeECRWZstuQ7ifKclNsBIPqNYOAAAAAWJLR0RuIg9RFwAAAAlwSFlzAAALEwAA
+CxMBAJqcGAAAAAd0SU1FB+oJBAwZKrDY/sgAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjYtMDktMDRU
+MTI6MjM6NTQrMDA6MDCGuJGgAAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI2LTA5LTA0VDEyOjIzOjU0
+KzAwOjAw9+UpHAAAACh0RVh0ZGF0ZTp0aW1lc3RhbXAAMjAyNi0wOS0wNFQxMjoyNTo0MiswMDow
+MAKUTSAAAAKeSURBVFjD7dhXV/JAEIDhVVQsWAARUVTsYkEFbETsKBi7Yu8FFJj/f+sRlUyAZBeY
+m88vc8ub5+QEzK7LGH+qqk01tXVmc11tjam6SuAC7tQ3NDYBmqbGhvoKSUtzCxRMS7OlArK1zQpF
+x9rWWiZps7eD5rTbbWXdpgN0x1HGzXY4gTPOjlLNThfPBHB1lmaarHwTwGoqxewSuM/svXaJm91u
+MRPA3S1q9vSKmgC9PYJoX+EX7ekfGBwc6PcU/iT6xExL/gMdGs790G3DQ/mPVexPdkR91eiY+uOx
+UfXnIyKmV33N+ER+MDGuLrwC6KTqiilfYeGbUiWTfHN6Bl/g8RVrfB7czExz0Vnc+wPFo4AfV7Nc
+NIjzOa1qDldBnjm/gOpF7W4RZQvzHHQJ30JIuwvhbomDSqhdDmt34WUUShx0BbWreuEqClc46Bpq
+1/XCdRSucdAN1G7qhZso3OCgW6iN6IURFG5x0G3U7uiFOyjcNlAD/YfRQDS265RlGe+h3LLO4E2M
+VZZl524sql4n9vZlIBh5f08xvQcU5Ncc5Nbr0CGVCXD4s1pYjuhMgKPsNuj4hNIEODlmjJ3SmgCn
+jIXPqNGzMItTmwBxZqdH7SxGj8aYmR41qzdkNBM00L+Fus7jFxfxc7H/gwXRy6vvt+TVJR16ffP7
+Pr+5JkNvlZXnlgy9U9A7MvReQe/J0AcFfTBQAzXQ/wd9VNBHMvRJQZ/IULOCiuySBNeo6K8ZFakF
+Uddz9uAn/Cy0nAqv+y+vb2+vL2Lt39uhGGgpaIIeTbAkPZpUHZgSjcTe6dF3xj6ozQ/GWIoaTX29
+e9K0Zjr7jsz4Cajc+DM/51aEqj93QpYhewLpDDrtSjkIRHCk8s7lIlIyEaxgEkkpdzD+CVjoSax0
+GuV9AAAAAElFTkSuQmCC
+B64EOF
+  base64 -d > "$tmp/progress_bar.png" <<'B64EOF'
+iVBORw0KGgoAAAANSUhEUgAAASwAAAAKAQMAAAA0MfGpAAAAIGNIUk0AAHomAACAhAAA+gAAAIDo
+AAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGUExURc3W9P///wcemb4AAAABYktHRAH/Ai3eAAAAB3RJ
+TUUH6gkEDBkqsNj+yAAAACV0RVh0ZGF0ZTpjcmVhdGUAMjAyNi0wOS0wNFQxMjoyMzo1NCswMDow
+MIa4kaAAAAAldEVYdGRhdGU6bW9kaWZ5ADIwMjYtMDktMDRUMTI6MjM6NTQrMDA6MDD35SkcAAAA
+KHRFWHRkYXRlOnRpbWVzdGFtcAAyMDI2LTA5LTA0VDEyOjI1OjQyKzAwOjAwApRNIAAAAA1JREFU
+GNNjYBgFAw8AAYYAASpFXpwAAAAASUVORK5CYII=
+B64EOF
+  base64 -d > "$tmp/progress_box.png" <<'B64EOF'
+iVBORw0KGgoAAAANSUhEUgAAASwAAAAKAQMAAAA0MfGpAAAAIGNIUk0AAHomAACAhAAA+gAAAIDo
+AAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGUExURSkuQv///8qWyvAAAAABYktHRAH/Ai3eAAAAB3RJ
+TUUH6QcEFy0fdJZJQgAAAA1JREFUGNNjYBgFAw8AAYYAASpFXpwAAAAldEVYdGRhdGU6Y3JlYXRl
+ADIwMjUtMDctMDRUMjM6NDU6MzErMDA6MDD7tkoMAAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI1LTA3
+LTA0VDIzOjQ1OjMxKzAwOjAwiuvysAAAACh0RVh0ZGF0ZTp0aW1lc3RhbXAAMjAyNS0wNy0wNFQy
+Mzo0NTozMSswMDowMN3+028AAAAASUVORK5CYII=
+B64EOF
+  cp "$logo" "$tmp/logo.png"
+  chmod 755 "$tmp"; chmod 644 "$tmp"/*
+  sudo rm -rf "$RICE_DIR"
+  sudo cp -r "$tmp" "$RICE_DIR"
+  rm -rf "$tmp"
+}
+
+apply_theme() {
+  # plymouthd.conf's [Daemon] Theme= overrides the default symlink; set it so
+  # the choice is unambiguous.
   if [ -f "$CONF" ] && grep -q '^\s*Theme=' "$CONF"; then
-    sudo sed -i "s/^\s*Theme=.*/Theme=$theme/" "$CONF"
+    sudo sed -i "s/^\s*Theme=.*/Theme=$RICE/" "$CONF"
   else
-    sudo sh -c "printf '[Daemon]\nTheme=%s\n' '$theme' >> '$CONF'"
+    sudo sh -c "printf '[Daemon]\nTheme=%s\n' '$RICE' >> '$CONF'"
   fi
-  note "Activating '$theme' and rebuilding the initramfs (this can take ~30-60s)..."
-  sudo plymouth-set-default-theme -R "$theme" >/dev/null 2>&1 \
-    || { sudo plymouth-set-default-theme "$theme" >/dev/null 2>&1 || true; sudo dracut -f >/dev/null 2>&1 || warn "dracut -f failed - run it yourself to apply."; }
+  note "Rebuilding the initramfs (this can take ~30-60s)..."
+  sudo plymouth-set-default-theme -R "$RICE" >/dev/null 2>&1 \
+    || { sudo plymouth-set-default-theme "$RICE" >/dev/null 2>&1 || true; sudo dracut -f >/dev/null 2>&1 || warn "dracut -f failed - run 'sudo dracut -f' yourself to apply."; }
 }
 
-set_text() {   # <text>
-  local text="$1" tmp
+set_splash() {   # <text>
+  local text="$1" logo
   [ -n "$text" ] || die "No text given."
-  ensure_theme
-  tmp="$(mktemp --suffix=.png)"
-  render_watermark "$text" "$tmp"
-  sudo install -m644 "$tmp" "$RICE_DIR/watermark.png"
-  rm -f "$tmp"
+  ls /usr/lib*/plymouth/script.so >/dev/null 2>&1 \
+    || warn "Plymouth's script plugin (plymouth-plugin-script) looks missing - install it or the splash won't show."
+  logo="$(mktemp --suffix=.png)"
+  render_wordmark "$text" "$logo"
+  write_theme "$logo"
+  rm -f "$logo"
   mkdir -p "$(dirname "$STATE")"; printf '%s\n' "$text" > "$STATE" 2>/dev/null || true
-  apply_theme "$RICE"
-  note "Boot-splash text set to: $text"
-  note "It appears on the next boot."
-}
-
-restore_stock() {
-  local def="bgrt"
-  [ -e "$THEMES/bgrt/bgrt.plymouth" ] || def="$(plymouth-set-default-theme --list 2>/dev/null | grep -viE '^rice-splash$' | head -1)"
-  [ -n "$def" ] || die "Couldn't determine a stock theme to restore."
-  apply_theme "$def"
-  rm -f "$STATE" 2>/dev/null || true
-  note "Restored the stock boot splash ('$def'). It appears on the next boot."
+  apply_theme
+  note "Boot splash set to: $text  (shows on the next boot)"
 }
 
 # -------- argument / interactive dispatch --------
 case "${1:-}" in
-  --default|-d) set_text "$(distro_name)"; exit 0 ;;
-  --stock|-s)   restore_stock; exit 0 ;;
-  "" )          : ;;                 # fall through to the menu
-  * )           set_text "$1"; exit 0 ;;
+  --default|-d|--stock|-s) set_splash "$(distro_word)"; exit 0 ;;
+  "" ) : ;;
+  * )  set_splash "$1"; exit 0 ;;
 esac
 
-current="$(cat "$STATE" 2>/dev/null || echo "(stock - $(distro_name))")"
-printf '\n  Boot-splash text  —  current: %s\n\n' "$current"
-printf '  1) Set custom text\n'
-printf '  2) Reset to the distro name (%s)\n' "$(distro_name)"
-printf '  3) Restore the stock boot splash\n'
-printf '  q) Quit\n\n'
-printf '  Choose [1/2/3/q]: '
+current="$(cat "$STATE" 2>/dev/null || echo "?")"
+printf '\n  Boot splash  -  current: %s\n\n' "$current"
+printf '  1) Original splash (%s)\n' "$(distro_word)"
+printf '  2) Custom text\n\n'
+printf '  Choose [1/2]: '
 read -r choice
 case "$choice" in
-  1) printf '  Enter the boot-splash text: '; read -r t; [ -n "$t" ] && set_text "$t" || warn "Empty - nothing changed." ;;
-  2) set_text "$(distro_name)" ;;
-  3) restore_stock ;;
+  1) set_splash "$(distro_word)" ;;
+  2) printf '  Enter the boot-splash text: '; read -r t
+     if [ -n "$t" ]; then set_splash "$t"; else warn "Empty - nothing changed."; fi ;;
   *) note "No change." ;;
 esac
 RICE_EOF
@@ -3732,6 +4054,414 @@ fi
 EOF
 chmod +x "$BIN/dnd-indicator.sh"
 sed -i "s/@@ICO_BELL@@/$ICO_BELL/" "$BIN/dnd-indicator.sh"
+
+log "Writing Claude Code context meter backend..."
+cat > "$BIN/claude-context.sh" <<'EOF'
+#!/usr/bin/env bash
+# Waybar custom/claude-context backend: how many context tokens the
+# CURRENT Claude Code session still has left. Claude Code appends a
+# usage record to its transcript jsonl with every response, so "the
+# current session" = the transcript with the NEWEST usage record among
+# the most recently modified ~/.claude/projects/<project>/<uuid>.jsonl
+# (mtime alone is not enough: the session picker/resume preview
+# touches old transcripts without appending records, which would oust
+# the live session for a stale one). The widget polls it
+# (waybar "interval" below) and re-reads only the tail of the file, so
+# the number is fresh without rescanning anything.
+#
+# Output: "CC <6-cell fill bar of the LEFT fraction> <tokens-left>" in
+# the v2.1-2 meters' style (10pt bar glyphs, gold filled / muted empty,
+# rose-pine love red once under 10% is left, same colours as the DISK
+# meter label). The widget also gets waybar class "halfday" (styled
+# the same red by the theme's CSS) once >= 80% of the configured
+# half-day cap is used - the "breaking point" warning. Tooltip: used/context window, model, project, idle time,
+# PLUS the rolling-7-day account-wide usage ("week (7d)") with
+# used/left when a cap is configured.
+#
+#   weekly cap:  the plan's real weekly limit lives server-side (shown
+#                by Claude Code's own /usage) and is not written to
+#                disk - so the cap here is a one-line override file:
+#                echo 2040000000 > ~/.config/claude-context/weekly-limit
+#                (tokens per week; leave it out to only see the
+#                measured usage). The measured side sums every
+#                transcript's usage (cache reads included, "fresh" =
+#                input + cache writes + output) account-wide, and is
+#                cached in ~/.cache/claude-context/weekly.json with a
+#                1h TTL so the 10s poll doesn't rescan 350 MB.
+#   week window: matches the plan's reset day when configured:
+#                echo "wednesday 06:00" > ~/.config/claude-context/week-anchor
+#                (any weekday prefix + HH:MM, local time). Without the
+#                file the window is a rolling last-7-days instead.
+#   half-day:   the half-day quota Claude Code shows in /usage also
+#                lives server-side, so the tooltip's "half-day" line
+#                is transcript-measured since the most recent reset
+#                moment - 06:00 and 11:40 by default, override with
+#                echo "06:00 11:40" > ~/.config/claude-context/halfday-anchors
+#                and the cap with
+#                echo <tokens> > ~/.config/claude-context/halfday-limit
+#                (cached in ~/.cache/claude-context/halfday.json, 10min
+#                TTL; transcript sums approximate Anthropic's own
+#                accounting, so the % may drift a little from /usage).
+#   plan (server): Claude Desktop polls the account-wide usage
+#                percentages every 15 min into
+#                ~/.config/Claude/plan-usage-history.json ("fh" =
+#                five-hour window, "sd" = seven days) - the only
+#                local source that includes web/desktop CHAT usage,
+#                which never touches the CLI transcripts. Its "plan"
+#                tooltip line shows those numbers with the sample
+#                age, and the red halfday class prefers a fresh
+#                (<45 min) server sample over the transcript
+#                estimate. Needs the desktop app running to stay
+#                fresh.
+#
+# The context window itself is not in the transcript either, so it is
+# taken from a model map (claude-opus-* => 1M, claude-sonnet-*/haiku =>
+# 200k - the 1M side verified live: sessions on this machine peak just
+# under 970k) or, when models change, from a one-line override file:
+#   ~/.config/claude-context/<model>   holding the new window size.
+exec python3 - <<'PYEOF'
+import datetime
+import glob
+import json
+import os
+import time
+
+CELLS = 6
+GOLD, RED, MUTED = "#f2b35c", "#eb6f92", "#6e6a86"
+TAILS = (262144, 2097152, 16777216)  # grow the tail read until a
+# usage record is found: the newest Claude Code versions append bulky
+# non-usage records after each response (api-request, last-prompt,
+# ai-title, ... - a single prompt's worth can exceed 256 KiB), so a
+# fixed tail often lands past the last usage record and the meter
+# would go blank mid-conversation.
+WEEK_TTL = 3600
+HALFDAY_TTL = 600
+CONF_DIR = os.path.expanduser("~/.config/claude-context")
+WEEK_CACHE = os.path.expanduser("~/.cache/claude-context/weekly.json")
+HALFDAY_CACHE = os.path.expanduser("~/.cache/claude-context/halfday.json")
+HALFDAY_ANCHORS = "06:00 11:40"
+PLAN_CACHE = os.path.expanduser("~/.config/Claude/plan-usage-history.json")
+PLAN_FRESH = 2700  # a server sample counts for the red class this long
+_WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday",
+             "saturday", "sunday")
+
+
+def window_for(model):
+    try:
+        with open(os.path.join(CONF_DIR, model)) as f:
+            return int(f.read().strip())
+    except (OSError, ValueError):
+        pass
+    if model.startswith("claude-opus"):
+        return 1000000
+    if model.startswith(("claude-sonnet", "claude-haiku")):
+        return 200000
+    return 200000
+
+
+def cap_from(name):
+    """Optional token cap from ~/.config/claude-context/<name>."""
+    try:
+        with open(os.path.join(CONF_DIR, name)) as f:
+            cap = int(f.read().strip())
+            return cap if cap > 0 else None
+    except (OSError, ValueError):
+        return None
+
+
+def week_window():
+    """(label, local cutoff datetime) for the weekly usage window. With
+    ~/.config/claude-context/week-anchor ("<weekday> HH:MM", local time,
+    e.g. "wednesday 06:00") the window starts at the most recent
+    occurrence of that moment - matching a plan that resets weekly on
+    a fixed day. Without the file: a rolling last-7-days window."""
+    try:
+        with open(os.path.join(CONF_DIR, "week-anchor")) as f:
+            spec = f.read().strip().lower()
+    except OSError:
+        spec = ""
+    parts = spec.split()
+    if len(parts) == 2:
+        for i, name in enumerate(_WEEKDAYS):
+            if name.startswith(parts[0][:3]):
+                hhmm = parts[1].split(":")
+                try:
+                    hour, minute = int(hhmm[0]), int(hhmm[1])
+                except (ValueError, IndexError):
+                    break
+                now = datetime.datetime.now()
+                start = (now - datetime.timedelta(
+                    days=(now.weekday() - i) % 7)).replace(
+                    hour=hour, minute=minute, second=0, microsecond=0)
+                if start > now:
+                    start -= datetime.timedelta(days=7)
+                return "week (%s %02d:%02d)" % (parts[0][:3], hour, minute), start
+    return "week (7d)", datetime.datetime.now() - datetime.timedelta(days=7)
+
+
+def halfday_window():
+    """(label, local start datetime) for the half-day quota window.
+    ~/.config/claude-context/halfday-anchors holds the reset moments
+    ("HH:MM HH:MM ...", local time; default "06:00 11:40"). The window
+    starts at the most recent moment that has already passed today -
+    or at the latest moment yesterday when now is before all of them
+    (e.g. 03:00 before a 06:00 reset)."""
+    try:
+        with open(os.path.join(CONF_DIR, "halfday-anchors")) as f:
+            spec = f.read().strip()
+    except OSError:
+        spec = HALFDAY_ANCHORS
+    moments = []
+    for part in spec.split():
+        hhmm = part.split(":")
+        try:
+            moments.append((int(hhmm[0]), int(hhmm[1])))
+        except (ValueError, IndexError):
+            continue
+    now = datetime.datetime.now()
+    today = []
+    for hour, minute in moments:
+        try:
+            today.append(now.replace(hour=hour, minute=minute,
+                                     second=0, microsecond=0))
+        except ValueError:
+            continue
+    if not today:
+        return "", None
+    past = [m for m in today if m <= now]
+    start = max(past) if past else max(today) - datetime.timedelta(days=1)
+    return "half-day (since %02d:%02d)" % (start.hour, start.minute), start
+
+
+def scan_week(cutoff_utc):
+    """Token totals since the window's cutoff, account-wide."""
+    cutoff_epoch = datetime.datetime.strptime(
+        cutoff_utc, "%Y-%m-%dT%H:%M:%S").replace(
+            tzinfo=datetime.timezone.utc).timestamp()
+    total = fresh = 0
+    for path in glob.glob(os.path.expanduser("~/.claude/projects/*/*.jsonl")):
+        try:
+            if os.path.getmtime(path) < cutoff_epoch:
+                continue  # untouched since the cutoff - nothing inside counts
+            with open(path) as f:
+                for line in f:
+                    if '"usage"' not in line or '"timestamp"' not in line:
+                        continue
+                    try:
+                        d = json.loads(line)
+                    except ValueError:
+                        continue
+                    u = (d.get("message") or {}).get("usage")
+                    if not u or (d.get("timestamp") or "")[:19] < cutoff_utc:
+                        continue
+                    # sidechain lines are subagent exchanges - weekly
+                    # usage counts them too, so they stay in.
+                    read = u.get("cache_read_input_tokens", 0)
+                    made = (u.get("input_tokens", 0)
+                            + u.get("cache_creation_input_tokens", 0)
+                            + u.get("output_tokens", 0))
+                    total += read + made
+                    fresh += made
+        except OSError:
+            continue
+    return total, fresh
+
+
+def window_totals(label, cutoff_local, cache_path, ttl):
+    """(label, total, fresh) for a usage window, cached per cutoff."""
+    cutoff_utc = cutoff_local.astimezone(
+        datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+    try:
+        with open(cache_path) as f:
+            cached = json.load(f)
+        if (cached.get("cutoff") == cutoff_utc
+                and time.time() - cached.get("computed", 0) < ttl):
+            return label, cached["total"], cached["fresh"]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    total, fresh = scan_week(cutoff_utc)
+    try:
+        os.makedirs(os.path.dirname(cache_path), exist_ok=True)
+        tmp = cache_path + ".tmp." + str(os.getpid())
+        with open(tmp, "w") as f:
+            json.dump({"cutoff": cutoff_utc, "computed": time.time(),
+                       "total": total, "fresh": fresh}, f)
+        os.replace(tmp, cache_path)
+    except OSError:
+        pass
+    return label, total, fresh
+
+
+def plan_usage():
+    """(fh_pct, sd_pct, sample age secs) from Claude Desktop's
+    plan-usage-history.json: the desktop app polls the server every
+    15 min and stores the account-wide usage percentages - the only
+    local source that includes web/desktop chat usage."""
+    try:
+        with open(PLAN_CACHE) as f:
+            samples = json.load(f).get("samples") or []
+        if not samples:
+            return None
+        s = samples[-1]
+        u = s.get("u") or {}
+        if u.get("fh") is None or u.get("sd") is None:
+            return None
+        return (int(u["fh"]), int(u["sd"]),
+                max(0, time.time() - s["t"] / 1000.0))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def fmt(n):
+    if n >= 1000000000:
+        return "%.1fB" % (n / 1000000000.0)
+    if n >= 1000000:
+        return "%.1fM" % (n / 1000000.0)
+    if n >= 1000:
+        return "%dk" % int(round(n / 1000.0))
+    return str(n)
+
+
+def age(secs):
+    if secs < 60:
+        return "%ds" % secs
+    if secs < 3600:
+        return "%dm" % (secs // 60)
+    return "%dh" % (secs // 3600)
+
+
+def emit(text, tooltip, css_class=""):
+    print(json.dumps({"text": text, "tooltip": tooltip, "class": css_class}))
+
+
+def bar(filled, colour):
+    return ("<span size='10pt' color='%s'>%s%s</span>"
+            % (colour, "█" * filled, "░" * (CELLS - filled)))
+
+
+def last_usage(path):
+    """(model, used, record timestamp) of the newest non-sidechain
+    usage record in the file's tail."""
+    size = os.path.getsize(path)
+    for tail in TAILS:
+        with open(path, "rb") as f:
+            f.seek(max(0, size - tail))
+            chunk = f.read().decode("utf-8", errors="replace")
+        lines = chunk.split("\n")
+        if size > tail and lines:
+            lines = lines[1:]  # drop the leading partial line
+        for line in reversed(lines):
+            if '"usage"' not in line:
+                continue
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            # sidechain records are subagent exchanges: they never sat
+            # in the main session's window, so skip them.
+            if d.get("isSidechain"):
+                continue
+            msg = d.get("message") or {}
+            usage = msg.get("usage")
+            if not usage:
+                continue
+            used = (usage.get("input_tokens", 0)
+                    + usage.get("cache_creation_input_tokens", 0)
+                    + usage.get("cache_read_input_tokens", 0)
+                    + usage.get("output_tokens", 0))
+            return msg.get("model", ""), used, (d.get("timestamp") or "")
+        if size <= tail:
+            break  # whole file read - no point growing the window
+    return "", 0, ""
+
+
+sessions = sorted(glob.glob(os.path.expanduser("~/.claude/projects/*/*.jsonl")),
+                 key=lambda p: os.path.getmtime(p), reverse=True)
+if not sessions:
+    emit("CC " + bar(0, MUTED) + " -",
+         "Claude Code: no sessions found on this machine")
+    raise SystemExit
+# Newest usage record wins among the most recently modified files:
+# a merely-touched old transcript must not displace the live session.
+model, used, rec_ts, path = "", 0, "", None
+for cand in sessions[:8]:
+    m, u, ts = last_usage(cand)
+    if m and ts > rec_ts:
+        model, used, rec_ts, path = m, u, ts, cand
+if not model:
+    emit("CC " + bar(0, MUTED) + " -",
+         "Claude Code: session found but no response yet")
+    raise SystemExit
+
+window = window_for(model)
+left = max(0, window - used)
+ratio = left / float(window)
+project = os.path.basename(os.path.dirname(path)).lstrip("-")
+# Idle time from the usage record itself: a picker-touch would make
+# the file look minutes fresh while the record is weeks old.
+try:
+    mt = datetime.datetime.fromisoformat(
+        rec_ts.replace("Z", "+00:00")).timestamp()
+except ValueError:
+    mt = os.path.getmtime(path)
+
+wlabel, wtotal, wfresh = window_totals(*(week_window() + (WEEK_CACHE,
+                                                          WEEK_TTL)))
+cap = cap_from("weekly-limit")
+if cap:
+    wleft = max(0, cap - wtotal)
+    week = ("%s: %s of %s cap - %s left (%.0f%% used)"
+            % (wlabel, fmt(wtotal), fmt(cap), fmt(wleft), 100.0 * wtotal / cap))
+else:
+    week = ("%s: %s tokens - %s fresh (no cap set; "
+            "~/.config/claude-context/weekly-limit)"
+            % (wlabel, fmt(wtotal), fmt(wfresh)))
+
+hdlabel, hdstart = halfday_window()
+hdtotal, hdcap, halfday = 0, None, ""
+if hdlabel:
+    _, hdtotal, hdfresh = window_totals(hdlabel, hdstart, HALFDAY_CACHE,
+                                        HALFDAY_TTL)
+    hdcap = cap_from("halfday-limit")
+    if hdcap:
+        hdleft = max(0, hdcap - hdtotal)
+        halfday = ("%s: %s of %s cap - %s left (%.0f%% used)"
+                   % (hdlabel, fmt(hdtotal), fmt(hdcap), fmt(hdleft),
+                      100.0 * hdtotal / hdcap))
+    else:
+        halfday = ("%s: %s tokens - %s fresh (no cap set; "
+                   "~/.config/claude-context/halfday-limit)"
+                   % (hdlabel, fmt(hdtotal), fmt(hdfresh)))
+
+plan = plan_usage()
+if plan:
+    plan_line = ("plan (server, incl. chat): 5h window %d%% - 7d %d%%"
+                 " (sampled %s ago)" % (plan[0], plan[1], age(plan[2])))
+else:
+    plan_line = ""
+
+classes = []
+if ratio <= 0.10:
+    classes.append("critical")
+if plan and plan[2] < PLAN_FRESH:
+    # fresh server sample: the authoritative half-day breaking point
+    if plan[0] >= 80:
+        classes.append("halfday")
+elif hdcap and hdtotal >= 0.8 * hdcap:
+    classes.append("halfday")
+
+emit("CC %s %s" % (bar(round(ratio * CELLS), RED if ratio <= 0.10 else GOLD),
+                  fmt(left)),
+     "\n".join(filter(None, [
+         "Claude Code context",
+         "%s used of %s - %s left" % (fmt(used), fmt(window), fmt(left)),
+         "model: %s" % model,
+         "%s - idle %s" % (project, age(max(0, time.time() - mt))),
+         halfday, plan_line, week])),
+     " ".join(classes))
+PYEOF
+EOF
+chmod +x "$BIN/claude-context.sh"
 
 cat > "$BIN/wifi-toggle.sh" <<'EOF'
 #!/usr/bin/env bash

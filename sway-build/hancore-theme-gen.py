@@ -606,7 +606,7 @@ def adapt_config(cfg, name):
         dblk.setdefault("states", {})["warning"] = 80
 
     # 3f2c. v2.1-2 (user request): make #disk match this theme's cpu/mem/vol
-    #       widgets - a 10-segment fill bar in orange, label + bar - instead of
+    #       widgets - a fill bar in orange, label + bar - instead of
     #       the usage-gauge above. cpu/mem/vol get their bar from a `format-icons`
     #       array keyed by {icon}, but waybar's DISK module has no format-icons /
     #       {icon} support (only {percentage_used} + states), so the bar is built
@@ -614,12 +614,15 @@ def adapt_config(cfg, name):
     #       colour (orange filled, muted empty - same muted #6e6a86 the other
     #       meters use for their 0 level); the "DISK"/"%" label is coloured by the
     #       "v2.1-2" entry in THEME_CSS_PATCHES. Replaces the gauge config above.
+    #       (The disk bar now ships 6 cells and thresholds - previously
+    #       10 - narrowed by 3f2d below to fit the CC meter in the row.)
     if name == "v2.1-2":
         _ORANGE, _EMPTY = "#f2b35c", "#6e6a86"
+        _CELLS = 6
 
         def _dbar(filled, colour):
             return ("<span size='10pt' color='%s'>%s%s</span>"
-                    % (colour, "█" * filled, "░" * (10 - filled)))
+                    % (colour, "█" * filled, "░" * (_CELLS - filled)))
 
         _disk = {
             "interval": 30,
@@ -627,11 +630,45 @@ def adapt_config(cfg, name):
             "format": "DISK %s {percentage_used}%%" % _dbar(0, _EMPTY),
             "states": {},
         }
-        for _i, _thr in enumerate((10, 20, 30, 40, 50, 60, 70, 80, 90, 95)):
+        for _i, _thr in enumerate((15, 30, 45, 60, 75, 90)):
             _st = "u%d" % _thr
             _disk["states"][_st] = _thr
             _disk["format-" + _st] = "DISK %s {percentage_used}%%" % _dbar(_i + 1, _ORANGE)
         cfg["disk"] = _disk
+
+        # 3f2d. v2.1-2 (user request): add a Claude Code context meter in
+        #       front of MEM - "CC <fill bar> <tokens-left>" - backed by
+        #       ~/.local/bin/claude-context.sh (reads Claude Code's own
+        #       session transcripts, so the number follows the live
+        #       session; bar/colour logic lives in that script) - and
+        #       narrow this theme's cpu/mem/vol meters from 10 to 6 cells
+        #       so the row keeps its width with the extra widget. Same
+        #       inline-Pango-colour cell style as 3f2c's disk bar.
+        for _mk, _fill in (("memory", "#c4a7e7"), ("cpu", "#ebbcba"),
+                           ("pulseaudio", "#9ccfd8")):
+            _blk = cfg.get(_mk)
+            if isinstance(_blk, dict):
+                _blk["format-icons"] = ([_dbar(0, _EMPTY)] +
+                                        [_dbar(_n, _fill) for _n in range(1, _CELLS + 1)])
+        cfg["custom/claude-context"] = {
+            "exec": "~/.local/bin/claude-context.sh",
+            "interval": 10,
+            "return-type": "json",
+            "tooltip": True,
+        }
+        # In front of MEM (the request's placement) where the memory module
+        # lives in this theme's layouts; else at the front of modules-right.
+        for _lk in LAYOUT_KEYS:
+            _arr = cfg.get(_lk)
+            if isinstance(_arr, list) and "memory" in _arr:
+                _arr.insert(_arr.index("memory"), "custom/claude-context")
+                break
+        else:
+            _right = cfg.get("modules-right")
+            if not isinstance(_right, list):
+                _right = []
+                cfg["modules-right"] = _right
+            _right.insert(0, "custom/claude-context")
 
     # 3f3. Vertical bars (position left/right): most widgets are icons or
     #      \n-stacked, but the mpris now-playing text ("<icon> artist - title")
@@ -1295,10 +1332,23 @@ THEME_CSS_PATCHES = {
     # fill-bar meter in orange. The bar glyphs carry their own inline Pango colour;
     # this colours the "DISK"/"%" label orange too so the whole widget reads orange.
     # Appended last, so it wins over the universal `window#waybar #disk { @TEXT@ }`.
+    # The custom/claude-context meter (3f2d) follows the same treatment: its "CC"
+    # label gold to match its own bar glyphs, rose-pine love red once the live
+    # session's context is exhausted enough that the script flags .critical,
+    # or once >= 80% of the configured half-day cap is used (.halfday).
     "v2.1-2": (
-        "/* --- appended by this rice's installer: orange disk meter label --- */\n"
+        "/* --- appended by this rice's installer: v2.1-2 meter labels --- */\n"
         "window#waybar #disk {\n"
         "  color: #f2b35c;\n"
+        "}\n"
+        "window#waybar #custom-claude-context {\n"
+        "  color: #f2b35c;\n"
+        "}\n"
+        "window#waybar #custom-claude-context.critical {\n"
+        "  color: #eb6f92;\n"
+        "}\n"
+        "window#waybar #custom-claude-context.halfday {\n"
+        "  color: #eb6f92;\n"
         "}\n"
     ),
 }

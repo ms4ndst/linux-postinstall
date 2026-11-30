@@ -262,6 +262,7 @@ sudo dnf install -y \\
   fastfetch git curl unzip jq ImageMagick fortune-mod xdotool \\
   brightnessctl playerctl pipx dex-autostart dnf-utils nwg-displays \\
   solaar solaar-udev evolution-data-server \\
+  plymouth plymouth-plugin-script \\
   gtk4 libadwaita python3-gobject python3-cairo \\
   jetbrains-mono-fonts \\
   || warn "Some packages failed to install - check the dnf output above; the rice still works without the optional ones."''',
@@ -294,6 +295,7 @@ sudo dnf install -y --setopt=strict=0 \\
   fastfetch git curl unzip jq imagemagick fortune-mod xdotool \\
   brightnessctl playerctl python-pipx dnf-utils nwg-displays \\
   solaar evolution-data-server \\
+  plymouth plymouth-plugin-script \\
   gtk4.0 libadwaita python-gobject3 python-cairo \\
   fonts-ttf-nerd-jetbrains-mono \\
   || warn "Some packages failed to install - check the dnf output above; the rice still works without the optional ones."''')

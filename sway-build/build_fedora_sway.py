@@ -27,6 +27,7 @@ DST = HERE.parent / "fedora-sway-setup.sh"
 BIN_SCRIPTS = (
     "arrange-displays.sh",
     "caffeine-state.sh",
+    "claude-context.sh",
     "colorpicker.sh",
     "cursor-theme.sh",
     "icon-theme.sh",
