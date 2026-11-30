@@ -5357,7 +5357,9 @@ def adapt_config(cfg, name):
     #       "v2.1-2" entry in THEME_CSS_PATCHES. Replaces the gauge config above.
     #       (The disk bar now ships 6 cells and thresholds - previously
     #       10 - narrowed by 3f2d below to fit the CC meter in the row.)
-    if name == "v2.1-2":
+    #       v2.1-4 is a derived copy of v2.1-2 (see DERIVED_THEMES) and gets
+    #       the exact same widget treatment.
+    if name in ("v2.1-2", "v2.1-4"):
         _ORANGE, _EMPTY = "#f2b35c", "#6e6a86"
         _CELLS = 6
 
@@ -5410,6 +5412,22 @@ def adapt_config(cfg, name):
                 _right = []
                 cfg["modules-right"] = _right
             _right.insert(0, "custom/claude-context")
+
+    # 3f2e. v2.1-4 (user request): v2.1-2 with a solid full-width bar (like
+    #       v7.2 - the CSS half is the "v2.1-4" THEME_CSS_PATCHES entry) and
+    #       Japanese numerals (一二三 …) for the desktop indicator. v2.1-2's
+    #       workspace icons are state glyphs (active/default/empty), which
+    #       japanify_workspaces deliberately leaves alone - and a state key
+    #       like "active" would win over digit keys - so replace the map
+    #       outright. Margins 0 so the solid bar runs flush edge-to-edge.
+    if name == "v2.1-4":
+        for _wk in ("niri/workspaces", "sway/workspaces"):
+            if isinstance(cfg.get(_wk), dict):
+                cfg[_wk]["format"] = "{icon}"
+                cfg[_wk]["format-icons"] = dict(JP_NUM)
+        cfg["margin-top"] = 0
+        cfg["margin-left"] = 0
+        cfg["margin-right"] = 0
 
     # 3f3. Vertical bars (position left/right): most widgets are icons or
     #      \n-stacked, but the mpris now-playing text ("<icon> artist - title")
@@ -6093,6 +6111,42 @@ THEME_CSS_PATCHES = {
         "}\n"
     ),
 }
+# v2.1-4 (user request): everything v2.1-2 has, but a solid full-width bar
+# instead of v2.1-2's three floating rounded islands - the v7.2 look: one
+# opaque strip with a hairline bottom border + drop shadow, and the module
+# groups flattened onto it (no own background/border/shadow/radius).
+THEME_CSS_PATCHES["v2.1-4"] = THEME_CSS_PATCHES["v2.1-2"].replace(
+    "v2.1-2 meter labels", "v2.1-4 meter labels") + (
+    "/* --- appended by this rice's installer: v2.1-4 solid bar --- */\n"
+    "window#waybar {\n"
+    "  background-color: transparent;\n"
+    "}\n"
+    "#waybar > box {\n"
+    "  background-color: @base;\n"
+    "  border-bottom: 1px solid alpha(@text, 0.1);\n"
+    "  box-shadow: 0 1px 2px rgba(0, 0, 0, 1);\n"
+    "  border-radius: 0px;\n"
+    "  margin: 0px 0px 2px 0px;\n"
+    "}\n"
+    ".modules-left,\n"
+    ".modules-center,\n"
+    ".modules-right {\n"
+    "  background-color: transparent;\n"
+    "  border: none;\n"
+    "  box-shadow: none;\n"
+    "  border-radius: 0px;\n"
+    "  margin: 0px 4px;\n"
+    "}\n"
+)
+
+
+# Themes this rice synthesizes on top of the upstream collection:
+# new name -> upstream theme dir it is built from. Each is processed from the
+# parent's source files under its own name, so adapt_config /
+# THEME_CSS_SUBS / THEME_CSS_PATCHES can key on the new name.
+DERIVED_THEMES = {
+    "v2.1-4": "v2.1-2",
+}
 
 
 # Per-theme CSS text substitutions, applied to the upstream stylesheet in place
@@ -6398,6 +6452,21 @@ def main():
             process_theme(d, name)
             ok.append(name)
             print("theme %s: installed" % name)
+        except Exception as e:
+            failed.append(name)
+            print("theme %s: FAILED (%s)" % (name, e))
+
+    # rice-synthesized themes (built from an upstream theme's source)
+    src_by_name = {d.name.lower(): d for d in src_conf.iterdir() if d.is_dir()}
+    for name, parent in DERIVED_THEMES.items():
+        d = src_by_name.get(parent)
+        if d is None or not (d / "config.jsonc").is_file():
+            print("theme %s: skipped (parent %s not in clone)" % (name, parent))
+            continue
+        try:
+            process_theme(d, name)
+            ok.append(name)
+            print("theme %s: installed (derived from %s)" % (name, parent))
         except Exception as e:
             failed.append(name)
             print("theme %s: FAILED (%s)" % (name, e))
