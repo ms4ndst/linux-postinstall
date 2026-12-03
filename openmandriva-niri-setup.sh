@@ -424,7 +424,7 @@ if [ ! -x /usr/local/bin/rofi ] \
   else
     warn "rofi-wayland build failed (full log: $RLOG) - launchers/menus won't work."
   fi
-  rm -rf "$OMT"
+  sudo rm -rf "$OMT"   # sudo install steps leave root-owned files in the tree
 fi
 
 # gammastep (night light) - packaged on Rolling, not on Rock: build the
@@ -453,7 +453,7 @@ if ! command -v gammastep >/dev/null 2>&1 && [ ! -x /usr/local/bin/gammastep ]; 
   else
     warn "gammastep build failed (full log: $GLOG) - no night-light colour shift."
   fi
-  rm -rf "$OMT"
+  sudo rm -rf "$OMT"   # sudo install steps leave root-owned files in the tree
 fi
 
 # dunst - OpenMandriva packages dunst 1.6.1 (2021), which predates the
@@ -494,7 +494,7 @@ if [ "$(printf '%s\n1.7\n' "$(om_dunst_ver)" | sort -V | head -1)" != "1.7" ]; t
   else
     warn "dunst build failed (full log: $DLOG) - notifications fall back to the old packaged version."
   fi
-  rm -rf "$OMT"
+  sudo rm -rf "$OMT"   # sudo install steps leave root-owned files in the tree
 fi
 
 # udiskie (USB automount + tray) - Python, from PyPI via pipx, with access to
@@ -565,7 +565,7 @@ if ! command -v xwayland-satellite >/dev/null 2>&1 && [ ! -x /usr/local/bin/xway
   else
     warn "xwayland-satellite build failed - X11 apps (e.g. Greenshot) will not run under niri on this OpenMandriva release."
   fi
-  rm -rf "$OMT"
+  sudo rm -rf "$OMT"   # sudo install steps leave root-owned files in the tree
 fi
 
 # ----------------------------------------------------------------------------
@@ -7405,7 +7405,7 @@ else
   else
     warn "Mooring install failed - install manually from github.com/ms4ndst/mooring (pipx install --system-site-packages <source dir>)."
   fi
-  rm -rf "$MOORING_TMP"
+  sudo rm -rf "$MOORING_TMP"   # pipx built the tree as root (build/, *.egg-info)
 fi
 
 # ----------------------------------------------------------------------------

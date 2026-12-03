@@ -324,17 +324,44 @@ batch_install() {
 # Charm (glow) too, but only on Rolling: Rock's rpm 4.20 reads Charm's key,
 # Rolling's rpm 6.1 doesn't (verified in both).
 OM_UNVERIFIABLE_REPOS=(teamviewer cursor claude-desktop-unofficial 1password charm)
+# Relaxing once is not enough: the vendor rpms rewrite their .repo on EVERY
+# install/upgrade (Cursor's %post does `rm -f cursor.repo` + writes it back with
+# gpgcheck=1/repo_gpgcheck=1), so the first `dnf upgrade` that updates Cursor
+# re-breaks dnf with "repomd.xml GPG signature verification error". So the
+# relax step lives in a standalone script that a libdnf5 actions-plugin hook
+# (shipped inside OM's dnf package, enabled by default) runs after every
+# transaction - the rewritten file is fixed before the next dnf command.
+OM_RELAX_BIN=/usr/local/sbin/om-relax-vendor-repos
+OM_RELAX_ACTION=/etc/dnf/libdnf5-plugins/actions.d/om-relax-vendor-repos.actions
+om_install_relax_hook() {
+    cat > "$OM_RELAX_BIN" <<EOF
+#!/bin/sh
+# Written by post-install-openmandriva.sh. OpenMandriva's rpm can't parse these
+# vendors' OpenPGP keys, so keep their repos usable without signature checks.
+# Run by dnf after every transaction ($OM_RELAX_ACTION).
+for name in ${OM_UNVERIFIABLE_REPOS[*]}; do
+    f="/etc/yum.repos.d/\$name.repo"
+    [ -f "\$f" ] || continue
+    awk '
+        /^[[:space:]]*(gpgcheck|repo_gpgcheck|skip_if_unavailable)[[:space:]]*=/ { next }
+        { print }
+        /^[[:space:]]*\\[.*\\][[:space:]]*\$/ { print "gpgcheck=0"; print "repo_gpgcheck=0"; print "skip_if_unavailable=1" }
+    ' "\$f" > "\$f.tmp" && cat "\$f.tmp" > "\$f" && rm -f "\$f.tmp"
+done
+exit 0
+EOF
+    chmod 755 "$OM_RELAX_BIN"
+    if [ -d /etc/dnf/libdnf5-plugins ]; then
+        mkdir -p "$(dirname "$OM_RELAX_ACTION")"
+        printf '%s\n' \
+            '# Re-relax vendor repos whose rpms rewrite their .repo with gpgcheck on' \
+            '# (see om-relax-vendor-repos). Empty filter = once per transaction.' \
+            "post_transaction::::$OM_RELAX_BIN" > "$OM_RELAX_ACTION"
+    fi
+}
 om_relax_vendor_repos() {
-    local name f
-    for name in "${OM_UNVERIFIABLE_REPOS[@]}"; do
-        f="/etc/yum.repos.d/$name.repo"
-        [ -f "$f" ] || continue
-        awk '
-            /^[[:space:]]*(gpgcheck|repo_gpgcheck|skip_if_unavailable)[[:space:]]*=/ { next }
-            { print }
-            /^[[:space:]]*\[.*\][[:space:]]*$/ { print "gpgcheck=0"; print "repo_gpgcheck=0"; print "skip_if_unavailable=1" }
-        ' "$f" > "$f.tmp" && cat "$f.tmp" > "$f" && rm -f "$f.tmp"
-    done
+    [ -x "$OM_RELAX_BIN" ] && [ -f "$OM_RELAX_ACTION" ] || om_install_relax_hook
+    "$OM_RELAX_BIN"
 }
 
 update_packages() {

@@ -105,7 +105,7 @@ if ! command -v xwayland-satellite >/dev/null 2>&1 && [ ! -x /usr/local/bin/xway
   else
     warn "xwayland-satellite build failed - X11 apps (e.g. Greenshot) will not run under niri on this OpenMandriva release."
   fi
-  rm -rf "$OMT"
+  sudo rm -rf "$OMT"   # sudo install steps leave root-owned files in the tree
 fi
 
 '''
@@ -250,7 +250,7 @@ else
   else
     warn "Mooring install failed - install manually from github.com/ms4ndst/mooring (pipx install --system-site-packages <source dir>)."
   fi
-  rm -rf "$MOORING_TMP"
+  sudo rm -rf "$MOORING_TMP"   # pipx built the tree as root (build/, *.egg-info)
 fi
 
 """
