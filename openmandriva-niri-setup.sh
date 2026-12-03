@@ -292,7 +292,11 @@ log "Installing niri + the Wayland rice toolkit via dnf (--setopt=strict=0: name
 #     python-gobject3, python3-cairo -> python-cairo. gammastep/udiskie aren't
 #     on Rock - strict=0 skips them and section 1a covers them. satty and
 #     nwg-displays are installed further down (GitHub release binary / pipx)
-#     when dnf doesn't carry them.
+#     when dnf doesn't carry them. OM splits GObject typelibs into
+#     lib64*-gir* packages that its azote RPM doesn't require, so Gtk/Gdk 3.0 +
+#     GdkPixbuf are named explicitly (without them azote dies at import);
+#     likewise NiriMod's Gtk 4.0 + Adw typelibs (libadwaita -> lib64adwaita +
+#     lib64adwaita-gir, + lib64gtk-gir4.0).
 sudo dnf install -y --setopt=strict=0 \
   niri \
   waybar swaybg swayidle swaylock \
@@ -302,14 +306,14 @@ sudo dnf install -y --setopt=strict=0 \
   xdg-desktop-portal xdg-desktop-portal-gtk xdg-desktop-portal-gnome \
   networkmanager-applet blueman lxqt-policykit pipewire-pulse wireplumber \
   copyq udiskie gammastep libnotify gnome-calendar qalculate-gtk \
-  azote \
+  azote wlr-randr lib64gtk-gir3.0 lib64gdk-gir3.0 lib64gdk_pixbuf-gir2.0 \
   system-config-printer \
   lxappearance papirus-icon-theme adwaita-cursor-theme \
   fastfetch git curl unzip jq imagemagick fortune-mod xdotool \
   brightnessctl playerctl python-pipx dnf-utils nwg-displays \
   solaar evolution-data-server \
   plymouth plymouth-plugin-script \
-  gtk4.0 libadwaita python-gobject3 python-cairo \
+  gtk4.0 lib64gtk-gir4.0 lib64adwaita lib64adwaita-gir python-gobject3 python-cairo \
   fonts-ttf-nerd-jetbrains-mono \
   || warn "Some packages failed to install - check the dnf output above; the rice still works without the optional ones."
 
@@ -923,6 +927,7 @@ binds {
     // Copilot/AI key (Super+Shift+F23 on recent laptops) -> Claude Desktop.
     Mod+Shift+F23 repeat=false { spawn-sh "~/.local/bin/claude-desktop-toggle.sh"; }
     Mod+T repeat=false hotkey-overlay-title="Linear (tasks/tracker)" { spawn-sh "~/.local/bin/linear-toggle.sh"; }
+    Mod+Y repeat=false hotkey-overlay-title="Yazi (terminal file manager)" { spawn-sh "~/.local/bin/yazi-toggle.sh"; }
 
     // --- window management ---
     Mod+Shift+Q repeat=false { close-window; }
@@ -1577,11 +1582,16 @@ cat > "$BIN/wallpaper-picker.sh" <<'RICE_EOF'
 # Rofi-based wallpaper picker. Lists images from the usual wallpaper dirs, sets
 # the pick with swaybg, and saves the path so swaybg-restore.sh brings it back
 # on the next login. If azote (the Wayland-native nitrogen equivalent) is
-# installed, prefer its GUI instead.
+# installed, prefer its GUI instead - but if it can't start (it exits 1 under
+# niri when wlr-randr is missing, or on a missing GTK3 typelib) fall through
+# to the rofi picker instead of silently doing nothing.
 set -uo pipefail
 
 if command -v azote >/dev/null 2>&1; then
-  exec azote
+  AZOTE_LOG="${XDG_RUNTIME_DIR:-/tmp}/azote-picker.log"
+  azote >"$AZOTE_LOG" 2>&1 && exit 0
+  notify-send -u critical "Wallpaper" \
+    "azote failed to start - using the rofi picker (see $AZOTE_LOG)"
 fi
 
 DIRS=(
@@ -4744,6 +4754,7 @@ ROWS=(
   "Mod+comma / Mod+period|Consume / expel window into/out of the column"
   "Mod+bracketleft/right|Consume-or-expel window left / right"
   "Mod+e|File manager (Strata, GUI)"
+  "Mod+y|File manager (Yazi, terminal), summon/stash"
   "Mod+shift+e|Exit niri (with confirm)"
   "Mod+Escape|Block-art screensaver, on demand"
   "Mod+f|Maximize column"
@@ -4842,7 +4853,29 @@ cat > "$BIN/calendar-reminder-daemon-launch.sh" <<'RICE_EOF'
 # xdg-desktop-portal duplication guard, just self-matching instead of
 # duplicating. Kept as a separate file so pgrep -f's search text has no
 # reason to appear in the checking process's own command line at all.
-pgrep -f calendar-reminder-daemon.py >/dev/null || exec python3 ~/.local/bin/calendar-reminder-daemon.py
+# OpenMandriva: launch evolution-alarm-notify instead - OM's
+# evolution-data-server has no GObject typelibs, so the python daemon can't
+# import ECal. Settings are re-asserted every login so a gsettings write the
+# installer made without a session bus can't be lost:
+#   notify-with-tray=true   -> no reminders dialogue; each reminder is sent as
+#                              a desktop notification (dunst), nothing else
+#   notify-enable-display   -> keep the notification itself on
+EDS_CAL=org.gnome.evolution-data-server.calendar
+if gsettings list-keys "$EDS_CAL" >/dev/null 2>&1; then
+  gsettings set "$EDS_CAL" notify-with-tray true
+  gsettings set "$EDS_CAL" notify-enable-display true
+  gsettings set "$EDS_CAL" notify-window-on-top false
+fi
+systemctl --user unmask evolution-alarm-notify.service >/dev/null 2>&1
+# It's a Type=dbus user unit; start it directly (PartOf graphical-session.target
+# doesn't block an explicit start). Fall back to the binary if the unit is
+# missing or failed - never twice: the unit's BusName makes a 2nd copy exit.
+if ! systemctl --user start evolution-alarm-notify.service >/dev/null 2>&1; then
+  for b in /usr/libexec/evolution-data-server/evolution-alarm-notify \
+           /usr/lib/evolution-data-server/evolution-alarm-notify; do
+    [ -x "$b" ] && { pgrep -f "$b" >/dev/null || exec "$b"; break; }
+  done
+fi
 RICE_EOF
 cat > "$BIN/calendar-reminder-daemon.py" <<'RICE_EOF'
 #!/usr/bin/env python3
@@ -7328,6 +7361,54 @@ else
 fi
 
 # ----------------------------------------------------------------------------
+# 8b. Mooring - Android phone hub (PyQt6; github.com/ms4ndst/mooring)
+# ----------------------------------------------------------------------------
+# Fedora installs Mooring's prebuilt noarch RPM; on OpenMandriva that RPM is
+# unusable (it hardcodes /usr/lib/python3.14 site-packages and Fedora package
+# names), so install the tagged source with pipx against the system PyQt6
+# (--system-site-packages) and copy its .desktop/icon/metainfo. Runtime backend
+# under OM's names: kdeconnect, sshfs, android-tools (adb), scrcpy.
+log "Installing Mooring (Android phone hub)..."
+if command -v mooring >/dev/null 2>&1; then
+  log "Mooring already installed, skipping."
+else
+  sudo dnf install -y --setopt=strict=0 kdeconnect sshfs android-tools scrcpy \
+    python-qt6 python-jeepney python-imaging python-pip >/dev/null 2>&1 || true
+  OM_PIPX=""
+  if command -v pipx >/dev/null 2>&1; then
+    OM_PIPX="$(command -v pipx)"
+  elif sudo curl -fsSL --retry 3 -o /usr/local/bin/pipx https://github.com/pypa/pipx/releases/latest/download/pipx.pyz 2>/dev/null \
+      && sudo chmod 755 /usr/local/bin/pipx; then
+    OM_PIPX=/usr/local/bin/pipx
+  fi
+  MOORING_TAG="$(curl -fsSL https://api.github.com/repos/ms4ndst/mooring/releases/latest 2>/dev/null \
+    | grep -oE '"tag_name":[[:space:]]*"[^"]+"' | grep -oE 'v[0-9][^"]*')"
+  MOORING_TMP="$(mktemp -d)"
+  if [ -n "$OM_PIPX" ] && [ -n "$MOORING_TAG" ] \
+      && d="$(om_fetch_tarball "https://github.com/ms4ndst/mooring/archive/refs/tags/$MOORING_TAG.tar.gz" "$MOORING_TMP")" \
+      && sudo env PATH="/usr/local/bin:$PATH" "$OM_PIPX" install --global --system-site-packages "$d" >/dev/null 2>&1 \
+      && command -v mooring >/dev/null 2>&1; then
+    sudo install -Dm644 "$d/data/io.github.ms4ndst.Mooring.desktop" \
+      /usr/local/share/applications/io.github.ms4ndst.Mooring.desktop 2>/dev/null || true
+    sudo install -Dm644 "$d/data/io.github.ms4ndst.Mooring.metainfo.xml" \
+      /usr/local/share/metainfo/io.github.ms4ndst.Mooring.metainfo.xml 2>/dev/null || true
+    __m_icon="$(find "$d" -name 'io.github.ms4ndst.Mooring.svg' | head -1)"
+    [ -n "$__m_icon" ] && sudo install -Dm644 "$__m_icon" \
+      /usr/local/share/icons/hicolor/scalable/apps/io.github.ms4ndst.Mooring.svg 2>/dev/null || true
+    log "Mooring $MOORING_TAG installed - pair your phone in KDE Connect; the tray icon shows in Waybar."
+    # Optional PyAV for the embedded Mirror page - best-effort, into Mooring's venv.
+    if sudo env PATH="/usr/local/bin:$PATH" "$OM_PIPX" inject --global mooring av >/dev/null 2>&1; then
+      log "PyAV (av) installed - Mooring's embedded Mirror page is enabled."
+    else
+      warn "Optional PyAV not installed - Mooring's Pop out mirror (scrcpy window) still works."
+    fi
+  else
+    warn "Mooring install failed - install manually from github.com/ms4ndst/mooring (pipx install --system-site-packages <source dir>)."
+  fi
+  rm -rf "$MOORING_TMP"
+fi
+
+# ----------------------------------------------------------------------------
 # 9. Base GTK theme + wallpaper seed
 # ----------------------------------------------------------------------------
 # Point GTK at the active rice theme if the generators produced one; otherwise
@@ -7377,17 +7458,15 @@ Type=Application
 Hidden=true
 EOF
 done
-# evolution-alarm-notify's own GTK reminder popup is replaced by
-# calendar-reminder-daemon.py (themed dunst notifications). It is D-Bus
-# activatable, so masking the user unit is needed in addition to Hidden=true.
-cat > "$CONF/autostart/org.gnome.Evolution-alarm-notify.desktop" <<EOF
-[Desktop Entry]
-Name=Evolution Alarm Notify
-Exec=evolution-alarm-notify
-Type=Application
-Hidden=true
-EOF
-systemctl --user mask evolution-alarm-notify.service >/dev/null 2>&1 || true
+# Calendar reminders on OpenMandriva come from evolution-data-server's own
+# evolution-alarm-notify (its EDS has no GObject typelibs, so the Fedora
+# calendar-reminder-daemon.py can't run). calendar-reminder-daemon-launch.sh
+# switches it to tray-only mode (no popup window - reminders become dunst
+# notifications) and starts it at every niri login. Undo any earlier mask
+# from a previous run of this script.
+rm -f "$CONF/autostart/org.gnome.Evolution-alarm-notify.desktop"
+systemctl --user unmask evolution-alarm-notify.service >/dev/null 2>&1 || true
+gsettings set org.gnome.evolution-data-server.calendar notify-with-tray true 2>/dev/null || true
 
 # ----------------------------------------------------------------------------
 # 9d. Qogir cursor theme (6 variants) - cursor-theme.sh switches between them
@@ -7579,6 +7658,48 @@ else
     log "Mistral Vibe CLI installed - open the AI window with Mod+A."
   else
     warn "Mistral Vibe CLI install failed (needs Python 3.12+) - Mod+A opens an empty terminal until it's installed. Retry: curl -LsSf https://mistral.ai/vibe/install.sh | bash"
+  fi
+fi
+
+# ----------------------------------------------------------------------------
+# 9f2. Yazi (terminal file manager, Mod+Y) - floating toggle like cliamp.
+# Packaged on OpenMandriva Rolling/Cooker; Rock doesn't carry it, so fall back
+# to the upstream release binary (github.com/sxyazi/yazi) in /usr/local/bin.
+# Pairs with the GUI Strata (Mod+E).
+# ----------------------------------------------------------------------------
+if command -v yazi >/dev/null 2>&1; then
+  log "Yazi already installed, skipping."
+else
+  log "Installing Yazi (terminal file manager)..."
+  # yazi plus the preview/helper tools it uses when present (video thumbnails,
+  # archives, PDF/JSON/SVG/image previews, search, clipboard) - OM names.
+  sudo dnf install -y --setopt=strict=0 \
+    yazi \
+    ffmpegthumbnailer p7zip jq poppler \
+    fd-find rust-ripgrep fzf zoxide resvg imagemagick wl-clipboard \
+    >/dev/null 2>&1 || true
+  if ! command -v yazi >/dev/null 2>&1; then
+    case "$(uname -m)" in
+      x86_64|aarch64) __yazi_arch="$(uname -m)" ;;
+      *)              __yazi_arch="" ;;
+    esac
+    __yazi_tmp="$(mktemp -d)"
+    if [ -n "$__yazi_arch" ] \
+        && curl -fsSL --retry 3 -o "$__yazi_tmp/yazi.zip" \
+             "https://github.com/sxyazi/yazi/releases/latest/download/yazi-${__yazi_arch}-unknown-linux-gnu.zip" 2>/dev/null \
+        && (cd "$__yazi_tmp" && python3 -m zipfile -e yazi.zip . >/dev/null 2>&1) \
+        && __yazi_dir="$(dirname "$(find "$__yazi_tmp" -type f -name yazi | head -1)")" \
+        && [ -f "$__yazi_dir/yazi" ] \
+        && sudo install -m755 "$__yazi_dir/yazi" /usr/local/bin/yazi \
+        && { [ ! -f "$__yazi_dir/ya" ] || sudo install -m755 "$__yazi_dir/ya" /usr/local/bin/ya; }; then
+      :
+    fi
+    rm -rf "$__yazi_tmp"
+  fi
+  if command -v yazi >/dev/null 2>&1; then
+    log "Yazi installed - summon with Mod+Y."
+  else
+    warn "Yazi install failed - get it from github.com/sxyazi/yazi/releases into /usr/local/bin."
   fi
 fi
 

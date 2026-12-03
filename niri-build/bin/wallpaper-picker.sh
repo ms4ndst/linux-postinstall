@@ -2,11 +2,16 @@
 # Rofi-based wallpaper picker. Lists images from the usual wallpaper dirs, sets
 # the pick with swaybg, and saves the path so swaybg-restore.sh brings it back
 # on the next login. If azote (the Wayland-native nitrogen equivalent) is
-# installed, prefer its GUI instead.
+# installed, prefer its GUI instead - but if it can't start (it exits 1 under
+# niri when wlr-randr is missing, or on a missing GTK3 typelib) fall through
+# to the rofi picker instead of silently doing nothing.
 set -uo pipefail
 
 if command -v azote >/dev/null 2>&1; then
-  exec azote
+  AZOTE_LOG="${XDG_RUNTIME_DIR:-/tmp}/azote-picker.log"
+  azote >"$AZOTE_LOG" 2>&1 && exit 0
+  notify-send -u critical "Wallpaper" \
+    "azote failed to start - using the rofi picker (see $AZOTE_LOG)"
 fi
 
 DIRS=(

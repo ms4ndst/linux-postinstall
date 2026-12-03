@@ -321,7 +321,7 @@ sudo dnf install -y --setopt=strict=0 \
   xdg-desktop-portal xdg-desktop-portal-wlr xdg-desktop-portal-gtk \
   networkmanager-applet blueman lxqt-policykit pipewire-pulse \
   copyq udiskie pcmanfm gammastep libnotify gnome-calendar qalculate-gtk \
-  azote \
+  azote lib64gtk-gir3.0 lib64gdk-gir3.0 lib64gdk_pixbuf-gir2.0 \
   system-config-printer hplip \
   lxappearance papirus-icon-theme \
   fastfetch git curl unzip jq imagemagick fortune-mod \
