@@ -7042,6 +7042,17 @@ if [ -z "$current_ws" ]; then
         --no-first-run --no-default-browser-check --app="$url"
     fi
   done
+  # Flathub builds (OpenMandriva's post-install installs the Chromium browsers
+  # as Flatpaks). The profile must live inside the app's sandbox dir.
+  if command -v flatpak >/dev/null 2>&1; then
+    for id in com.google.Chrome org.chromium.Chromium com.brave.Browser com.microsoft.Edge com.vivaldi.Vivaldi; do
+      if flatpak info "$id" >/dev/null 2>&1; then
+        exec flatpak run "$id" --user-data-dir="$HOME/.var/app/$id/data/mistral-vibe-app" \
+          --class=MistralVibe --ozone-platform=x11 \
+          --no-first-run --no-default-browser-check --app="$url"
+      fi
+    done
+  fi
   notify-send "Mistral Vibe" "Needs a Chromium-based browser (Chrome, Chromium, Brave, Edge or Vivaldi) - install one from the post-install script's Browsers category."
 elif [ "$current_ws" = "__i3_scratch" ]; then
   swaymsg "[con_mark=\"$mark\"] scratchpad show" >/dev/null
