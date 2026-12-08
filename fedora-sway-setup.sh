@@ -235,6 +235,16 @@ log "Adding $USER to the 'video' group (needed for brightnessctl)..."
 sudo usermod -aG video "$USER" 2>/dev/null \
   || warn "Could not add $USER to 'video' group - brightness keys may not work until you do this manually."
 
+# Keyboard-backlight idle timeout (App Menu > Keyboard Backlight Timeout): some
+# laptops (Dell) expose a firmware timer as a root-only stop_timeout file - let
+# the 'video' group write it so the setting can drive the firmware directly.
+# Harmless on machines without one (the rule simply never matches).
+printf '%s\n' '# Let the video group set the keyboard-backlight firmware timeout (rice).' \
+  'ACTION=="add", SUBSYSTEM=="leds", KERNEL=="*kbd_backlight", TEST=="stop_timeout", RUN+="/bin/sh -c '"'"'chgrp video /sys%p/stop_timeout; chmod g+w /sys%p/stop_timeout'"'"'"' \
+  | sudo tee /etc/udev/rules.d/90-rice-kbd-backlight.rules >/dev/null \
+  && { sudo udevadm control --reload; sudo udevadm trigger --action=add --subsystem-match=leds; } 2>/dev/null \
+  || warn "Could not install the keyboard-backlight udev rule - the timeout setting falls back to swayidle."
+
 # Lock screen: swaylock is installed above. swaylock-effects (the live
 # clock and screenshot effects, used by lock.sh when present) is built
 # from source in section 11 - no usable Fedora package or COPR exists;
@@ -2946,6 +2956,36 @@ if [ -r "$CONF" ]; then
   [ -n "$v" ] && SS_MIN=$((10#$v))
 fi
 
+# --- keyboard backlight idle timeout (seconds; 0 = never) ---
+# Set from the App Menu ("Keyboard Backlight Timeout") via
+# set-kbd-backlight-timeout.sh. No file = leave the firmware default alone.
+# Firmware timer (Dell stop_timeout, made group-writable by the rice's udev
+# rule) is preferred: set it directly. Otherwise swayidle dims the backlight to
+# 0 after the timeout and restores the saved level on the next input.
+KBD_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/rice/kbd-backlight-timeout"
+KBD_SECS=""
+if [ -r "$KBD_CONF" ]; then
+  v=$(tr -dc '0-9' < "$KBD_CONF" | head -c 6)
+  [ -n "$v" ] && KBD_SECS=$((10#$v))
+fi
+KBD_SW=0
+if [ -n "$KBD_SECS" ]; then
+  kbd_hw=0
+  for d in /sys/class/leds/*kbd_backlight*; do
+    [ -w "$d/stop_timeout" ] || continue
+    # The firmware takes a value <= 63 plus a unit (s/m/h).
+    if   [ "$KBD_SECS" -eq 0 ];  then t=0
+    elif [ "$KBD_SECS" -le 63 ]; then t="${KBD_SECS}s"
+    elif [ "$KBD_SECS" -le 3780 ]; then t="$(( (KBD_SECS + 30) / 60 ))m"
+    else t="$(( (KBD_SECS + 1800) / 3600 ))h"; fi
+    printf '%s\n' "$t" > "$d/stop_timeout" 2>/dev/null && kbd_hw=1
+  done
+  if [ "$kbd_hw" -eq 0 ] && [ "$KBD_SECS" -gt 0 ] && command -v brightnessctl >/dev/null 2>&1 \
+     && compgen -G '/sys/class/leds/*kbd_backlight*' >/dev/null; then
+    KBD_SW=1
+  fi
+fi
+
 pkill -x swayidle 2>/dev/null
 for _ in 1 2 3 4 5; do pgrep -x swayidle >/dev/null 2>&1 || break; sleep 0.1; done
 
@@ -2960,6 +3000,10 @@ else
 fi
 args+=( timeout "$off" 'swaymsg "output * power off"' \
           resume 'swaymsg "output * power on"' )
+if [ "$KBD_SW" -eq 1 ]; then
+  args+=( timeout "$KBD_SECS" "brightnessctl -q -d '*kbd_backlight*' -s set 0" \
+          resume "brightnessctl -q -d '*kbd_backlight*' -r" )
+fi
 args+=( before-sleep "$HOME/.local/bin/lock.sh" )
 
 exec swayidle "${args[@]}"
@@ -3668,6 +3712,115 @@ else
 fi
 RICE_EOF
 chmod +x "$BIN/set-screensaver-timeout.sh"
+cat > "$BIN/set-kbd-backlight-timeout.sh" <<'RICE_EOF'
+#!/usr/bin/env bash
+# Set the keyboard-backlight idle timeout. Writes the chosen number of seconds
+# to ~/.config/rice/kbd-backlight-timeout (0 = never turn off) and re-runs
+# swayidle-launch.sh, which applies it immediately - no re-login needed.
+# Reachable from the App Menu ("Keyboard Backlight Timeout").
+#   set-kbd-backlight-timeout.sh            # rofi picker
+#   set-kbd-backlight-timeout.sh <seconds>  # set directly, no prompt (0 = never)
+#
+# How it is applied (see swayidle-launch.sh):
+#   - laptops whose driver exposes a firmware timeout (Dell: stop_timeout on
+#     /sys/class/leds/*::kbd_backlight) get that firmware timer set directly;
+#     it is root-owned, so a udev rule (installed by the rice installer, or
+#     once from here via pkexec) gives the 'video' group write access.
+#   - everything else: swayidle turns the backlight off after the timeout and
+#     restores the previous level on the next key press / mouse move.
+set -u
+export PATH="$HOME/.local/bin:$PATH"
+
+CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/rice"
+CONF="$CONF_DIR/kbd-backlight-timeout"
+ROFI_THEME="$HOME/.config/rofi/current.rasi"
+UDEV_RULE=/etc/udev/rules.d/90-rice-kbd-backlight.rules
+
+note() { notify-send -h string:x-dunst-stack-tag:kbd-backlight "Keyboard backlight" "$1" 2>/dev/null || true; }
+
+LED=""
+for d in /sys/class/leds/*kbd_backlight*; do
+  [ -e "$d/brightness" ] && { LED="$d"; break; }
+done
+if [ -z "$LED" ]; then
+  note "No keyboard backlight found on this machine"
+  exit 1
+fi
+
+fmt() {  # seconds -> "30 s" / "5 min" / "1 h"
+  local s=$1
+  if [ "$s" -eq 0 ]; then echo "never"
+  elif [ $((s % 3600)) -eq 0 ]; then echo "$((s / 3600)) h"
+  elif [ $((s % 60)) -eq 0 ]; then echo "$((s / 60)) min"
+  else echo "${s} s"; fi
+}
+
+cur="firmware default"
+if [ -r "$CONF" ]; then
+  v=$(tr -dc '0-9' < "$CONF" | head -c 6)
+  [ -n "$v" ] && cur=$(fmt "$((10#$v))")
+fi
+
+sanitize() { printf '%s' "$1" | tr -dc '0-9' | head -c 6; }
+
+if [ "$#" -ge 1 ]; then
+  secs=$(sanitize "$1")
+  [ -z "$secs" ] && { echo "usage: $(basename "$0") <seconds>  (0 = never)" >&2; exit 1; }
+  secs=$((10#$secs))
+else
+  OPTS=$'  10 seconds\n  30 seconds\n  1 minute\n  2 minutes\n  5 minutes\n  10 minutes\n  15 minutes\n  30 minutes\n  Never (always on)\n  Custom…'
+  CHOSEN=$(printf '%s' "$OPTS" | rofi -dmenu -i -p "Keyboard backlight off after" \
+            -mesg "Idle time before the keyboard backlight turns off. Currently: ${cur}." \
+            -theme "$ROFI_THEME")
+  [ -z "$CHOSEN" ] && exit 0
+  case "$CHOSEN" in
+    *"Never"*)   secs=0 ;;
+    *"Custom"*)
+      raw=$(printf '' | rofi -dmenu -p "Seconds (0 = never)" -theme "$ROFI_THEME")
+      raw=$(sanitize "$raw")
+      [ -z "$raw" ] && exit 0
+      secs=$((10#$raw))
+      ;;
+    *"second"*) raw=$(sanitize "$CHOSEN"); secs=$((10#$raw)) ;;
+    *"minute"*) raw=$(sanitize "$CHOSEN"); secs=$((10#$raw * 60)) ;;
+    *) exit 0 ;;
+  esac
+fi
+
+mkdir -p "$CONF_DIR"
+printf '%s\n' "$secs" > "$CONF"
+
+# Firmware timer present but root-owned (machine installed before the udev
+# rule existed): install the rule once via polkit so the setting can reach it.
+# Without it a firmware timer shorter than the chosen value would still win.
+if [ -e "$LED/stop_timeout" ] && [ ! -w "$LED/stop_timeout" ] \
+   && [ ! -e "$UDEV_RULE" ] && command -v pkexec >/dev/null 2>&1; then
+  pkexec /bin/sh -c "
+    printf '%s\n' '# Let the video group set the keyboard-backlight firmware timeout (rice).' \
+      'ACTION==\"add\", SUBSYSTEM==\"leds\", KERNEL==\"*kbd_backlight\", TEST==\"stop_timeout\", RUN+=\"/bin/sh -c '\''chgrp video /sys%p/stop_timeout; chmod g+w /sys%p/stop_timeout'\''\"' \
+      > '$UDEV_RULE' &&
+    udevadm control --reload &&
+    udevadm trigger --action=add --subsystem-match=leds &&
+    udevadm settle --timeout=5" 2>/dev/null || true
+fi
+
+# Re-arm swayidle: it re-reads the file and applies the timeout.
+if [ -x "$HOME/.local/bin/swayidle-launch.sh" ]; then
+  "$HOME/.local/bin/swayidle-launch.sh" >/dev/null 2>&1 &
+  disown 2>/dev/null || true
+fi
+
+if [ "$secs" -eq 0 ]; then
+  note "Stays on while the session is active"
+else
+  note "Turns off after $(fmt "$secs") idle"
+fi
+if [ -e "$LED/stop_timeout" ] && [ ! -w "$LED/stop_timeout" ] \
+   && ! id -nG | tr ' ' '\n' | grep -qx video; then
+  note "Log out and back in once so the 'video' group can set the firmware timer"
+fi
+RICE_EOF
+chmod +x "$BIN/set-kbd-backlight-timeout.sh"
 cat > "$BIN/set-window-opacity.sh" <<'RICE_EOF'
 #!/usr/bin/env bash
 # Set global window transparency for the sway rice. Rewrites the catch-all
@@ -6806,6 +6959,7 @@ LABELS=(
   $'\uf135  Set Boot Splash Text'
   $'  Set Screensaver Text/Image'
   $'  Preview Screensaver'
+  $'\uf11c  Keyboard Backlight Timeout'
   $'  Set Window Transparency'
   $'  Set AI Window Folder'
   $'  AI API Keys'
@@ -6830,6 +6984,7 @@ COMMANDS=(
   "kitty --class AppMenuTask -e ~/.local/bin/set-boot-splash-text.sh"
   "kitty --class AppMenuTask -e ~/.local/bin/set-screensaver-text.sh"
   "kitty --class Screensaver -e ~/.local/bin/screensaver.sh"
+  "~/.local/bin/set-kbd-backlight-timeout.sh"
   "~/.local/bin/set-window-opacity.sh"
   "kitty --class AppMenuTask -e ~/.local/bin/set-ai-window-folder.sh"
   "if [ -x ~/.local/bin/ai-key-manager ]; then ~/.local/bin/ai-key-manager; else ai-key-manager; fi"

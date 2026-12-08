@@ -36,6 +36,7 @@ BIN_SCRIPTS = (
     "screenshot-tool.sh",
     "set-boot-splash-text.sh",
     "set-screensaver-timeout.sh",
+    "set-kbd-backlight-timeout.sh",
     "set-window-opacity.sh",
     "swaybg-restore.sh",
     "swayidle-launch.sh",

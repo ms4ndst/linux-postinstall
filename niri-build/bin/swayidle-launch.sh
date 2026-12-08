@@ -25,6 +25,36 @@ if [ -r "$CONF" ]; then
   [ -n "$v" ] && SS_MIN=$((10#$v))
 fi
 
+# --- keyboard backlight idle timeout (seconds; 0 = never) ---
+# Set from the App Menu ("Keyboard Backlight Timeout") via
+# set-kbd-backlight-timeout.sh. No file = leave the firmware default alone.
+# Firmware timer (Dell stop_timeout, made group-writable by the rice's udev
+# rule) is preferred: set it directly. Otherwise swayidle dims the backlight to
+# 0 after the timeout and restores the saved level on the next input.
+KBD_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/rice/kbd-backlight-timeout"
+KBD_SECS=""
+if [ -r "$KBD_CONF" ]; then
+  v=$(tr -dc '0-9' < "$KBD_CONF" | head -c 6)
+  [ -n "$v" ] && KBD_SECS=$((10#$v))
+fi
+KBD_SW=0
+if [ -n "$KBD_SECS" ]; then
+  kbd_hw=0
+  for d in /sys/class/leds/*kbd_backlight*; do
+    [ -w "$d/stop_timeout" ] || continue
+    # The firmware takes a value <= 63 plus a unit (s/m/h).
+    if   [ "$KBD_SECS" -eq 0 ];  then t=0
+    elif [ "$KBD_SECS" -le 63 ]; then t="${KBD_SECS}s"
+    elif [ "$KBD_SECS" -le 3780 ]; then t="$(( (KBD_SECS + 30) / 60 ))m"
+    else t="$(( (KBD_SECS + 1800) / 3600 ))h"; fi
+    printf '%s\n' "$t" > "$d/stop_timeout" 2>/dev/null && kbd_hw=1
+  done
+  if [ "$kbd_hw" -eq 0 ] && [ "$KBD_SECS" -gt 0 ] && command -v brightnessctl >/dev/null 2>&1 \
+     && compgen -G '/sys/class/leds/*kbd_backlight*' >/dev/null; then
+    KBD_SW=1
+  fi
+fi
+
 pkill -x swayidle 2>/dev/null
 for _ in 1 2 3 4 5; do pgrep -x swayidle >/dev/null 2>&1 || break; sleep 0.1; done
 
@@ -39,6 +69,10 @@ else
 fi
 args+=( timeout "$off" 'niri msg action power-off-monitors' \
           resume 'niri msg action power-on-monitors' )
+if [ "$KBD_SW" -eq 1 ]; then
+  args+=( timeout "$KBD_SECS" "brightnessctl -q -d '*kbd_backlight*' -s set 0" \
+          resume "brightnessctl -q -d '*kbd_backlight*' -r" )
+fi
 args+=( before-sleep "$HOME/.local/bin/lock.sh" )
 
 exec swayidle "${args[@]}"
