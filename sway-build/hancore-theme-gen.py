@@ -543,6 +543,42 @@ def adapt_config(cfg, name):
         "tooltip": True,
     }
 
+    # 3c2. power-profiles-daemon -> custom/power-profile: the native module's
+    #      left click ALWAYS cycles profiles (an on-click command would run on
+    #      top of that), so there's no way to give it a picker. Swap it for a
+    #      custom module backed by ~/.local/bin/power-profile.sh: same look
+    #      (the theme's own format/format-icons, keyed by the JSON "alt" =
+    #      profile name; the CSS is renamed in render_theme), left click opens
+    #      the rofi profile picker, right click cycles. Instant refresh after a
+    #      change via SIGRTMIN+11; the interval catches changes made elsewhere.
+    ppd = cfg.get("power-profiles-daemon")
+    if isinstance(ppd, dict):
+        for lk in ("modules-left", "modules-center", "modules-right"):
+            arr = cfg.get(lk)
+            if isinstance(arr, list):
+                cfg[lk] = ["custom/power-profile" if m == "power-profiles-daemon" else m
+                           for m in arr]
+        for key, blk in list(cfg.items()):
+            if isinstance(blk, dict) and isinstance(blk.get("modules"), list):
+                blk["modules"] = ["custom/power-profile" if m == "power-profiles-daemon" else m
+                                  for m in blk["modules"]]
+        cfg.pop("power-profiles-daemon", None)
+        pp = {
+            "exec": "~/.local/bin/power-profile.sh --waybar",
+            "return-type": "json",
+            "interval": 5,
+            "signal": 11,
+            "format": ppd.get("format", "{icon}"),
+            "on-click": "~/.local/bin/power-profile.sh",
+            "on-click-right": "~/.local/bin/power-profile.sh --next",
+            "tooltip": ppd.get("tooltip", True),
+        }
+        if isinstance(ppd.get("format-icons"), dict):
+            pp["format-icons"] = ppd["format-icons"]
+        if "justify" in ppd:
+            pp["justify"] = ppd["justify"]
+        cfg["custom/power-profile"] = pp
+
     # 3d. mpris: pin interval to 1s. The module is event-driven by default
     #     (interval 0 = refresh only on MPRIS property changes), but the
     #     {dynamic} text (artist/position/length rotation) only advances on
@@ -1578,6 +1614,12 @@ def process_theme(src_dir, name):
             "background-color: @red;")
         css_text = css_text.replace(
             "}\n\n\n#network.disconnected,", "}\n*/\n\n\n#network.disconnected,", 1)
+
+    # power-profiles-daemon became custom/power-profile in the config (see
+    # 3c2), so its widget id is now #custom-power-profile; rename the
+    # selectors (the .balanced/.performance/.power-saver classes carry over
+    # from the module's JSON "class").
+    css_text = css_text.replace("#power-profiles-daemon", "#custom-power-profile")
 
     # per-theme geometry retunes (e.g. slim the v7.x pill bars to the v7.2 look)
     for find, repl in THEME_CSS_SUBS.get(name, []):

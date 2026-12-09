@@ -53,6 +53,17 @@ if [ -n "$KBD_SECS" ]; then
     KBD_SW=1
   fi
 fi
+# A backlight effect that owns the LED (kbd-backlight-fx.sh: breathing, caffeine
+# pulse, or a kernel trigger) would be clobbered by the dim/restore above - and
+# writing 0 drops a kernel trigger - so skip the fallback while one is active.
+KBD_FX=off
+KBD_FX_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/rice/kbd-backlight-fx"
+[ -r "$KBD_FX_CONF" ] && KBD_FX=$(tr -dc 'a-z' < "$KBD_FX_CONF" | head -c 16)
+case "${KBD_FX:-off}" in off|notify) ;; *) KBD_SW=0 ;; esac
+# (Re-)apply the saved backlight effect - this script is the login/reload hook.
+if [ -x "$HOME/.local/bin/kbd-backlight-fx.sh" ]; then
+  "$HOME/.local/bin/kbd-backlight-fx.sh" --apply >/dev/null 2>&1 &
+fi
 
 pkill -x swayidle 2>/dev/null
 for _ in 1 2 3 4 5; do pgrep -x swayidle >/dev/null 2>&1 || break; sleep 0.1; done

@@ -16,6 +16,8 @@ LABELS=(
   $'  Preview Screensaver'
   $'  Set Screensaver Timeout'
   $'\uf11c  Keyboard Backlight Timeout'
+  $'\uf0eb  Keyboard Backlight Effect'
+  $'\uf0e7  Power Profile'
   $'  Set Window Transparency'
   $'  Set AI Window Folder'
   $'  AI API Keys'
@@ -42,6 +44,8 @@ COMMANDS=(
   "kitty --class Screensaver -e ~/.local/bin/screensaver.sh"
   "~/.local/bin/set-screensaver-timeout.sh"
   "~/.local/bin/set-kbd-backlight-timeout.sh"
+  "~/.local/bin/kbd-backlight-fx.sh"
+  "~/.local/bin/power-profile.sh"
   "~/.local/bin/set-window-opacity.sh"
   "kitty --class AppMenuTask -e ~/.local/bin/set-ai-window-folder.sh"
   "if [ -x ~/.local/bin/ai-key-manager ]; then ~/.local/bin/ai-key-manager; else ai-key-manager; fi"

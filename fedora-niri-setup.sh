@@ -224,12 +224,11 @@ log "Adding $USER to the 'video' group (needed for brightnessctl)..."
 sudo usermod -aG video "$USER" 2>/dev/null \
   || warn "Could not add $USER to 'video' group - brightness keys may not work until you do."
 
-# Keyboard-backlight idle timeout (App Menu > Keyboard Backlight Timeout): some
-# laptops (Dell) expose a firmware timer as a root-only stop_timeout file - let
-# the 'video' group write it so the setting can drive the firmware directly.
-# Harmless on machines without one (the rule simply never matches).
-printf '%s\n' '# Let the video group set the keyboard-backlight firmware timeout (rice).' \
-  'ACTION=="add", SUBSYSTEM=="leds", KERNEL=="*kbd_backlight", TEST=="stop_timeout", RUN+="/bin/sh -c '"'"'chgrp video /sys%p/stop_timeout; chmod g+w /sys%p/stop_timeout'"'"'"' \
+# Keyboard backlight (App Menu > Keyboard Backlight Timeout / Effect): the LED's
+# trigger file (effects) and, on some laptops (Dell), a firmware stop_timeout
+# timer are root-only - let the 'video' group write them. Harmless elsewhere.
+printf '%s\n' '# Let the video group set keyboard-backlight triggers and the firmware timeout (rice).' \
+  'ACTION=="add", SUBSYSTEM=="leds", KERNEL=="*kbd_backlight", RUN+="/bin/sh -c '"'"'chgrp video /sys%p/trigger /sys%p/stop_timeout 2>/dev/null; chmod g+w /sys%p/trigger /sys%p/stop_timeout 2>/dev/null; true'"'"'"' \
   | sudo tee /etc/udev/rules.d/90-rice-kbd-backlight.rules >/dev/null \
   && { sudo udevadm control --reload; sudo udevadm trigger --action=add --subsystem-match=leds; } 2>/dev/null \
   || warn "Could not install the keyboard-backlight udev rule - the timeout setting falls back to swayidle."
@@ -1531,6 +1530,17 @@ if [ -n "$KBD_SECS" ]; then
      && compgen -G '/sys/class/leds/*kbd_backlight*' >/dev/null; then
     KBD_SW=1
   fi
+fi
+# A backlight effect that owns the LED (kbd-backlight-fx.sh: breathing, caffeine
+# pulse, or a kernel trigger) would be clobbered by the dim/restore above - and
+# writing 0 drops a kernel trigger - so skip the fallback while one is active.
+KBD_FX=off
+KBD_FX_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/rice/kbd-backlight-fx"
+[ -r "$KBD_FX_CONF" ] && KBD_FX=$(tr -dc 'a-z' < "$KBD_FX_CONF" | head -c 16)
+case "${KBD_FX:-off}" in off|notify) ;; *) KBD_SW=0 ;; esac
+# (Re-)apply the saved backlight effect - this script is the login/reload hook.
+if [ -x "$HOME/.local/bin/kbd-backlight-fx.sh" ]; then
+  "$HOME/.local/bin/kbd-backlight-fx.sh" --apply >/dev/null 2>&1 &
 fi
 
 pkill -x swayidle 2>/dev/null
@@ -3892,8 +3902,8 @@ printf '%s\n' "$secs" > "$CONF"
 if [ -e "$LED/stop_timeout" ] && [ ! -w "$LED/stop_timeout" ] \
    && [ ! -e "$UDEV_RULE" ] && command -v pkexec >/dev/null 2>&1; then
   pkexec /bin/sh -c "
-    printf '%s\n' '# Let the video group set the keyboard-backlight firmware timeout (rice).' \
-      'ACTION==\"add\", SUBSYSTEM==\"leds\", KERNEL==\"*kbd_backlight\", TEST==\"stop_timeout\", RUN+=\"/bin/sh -c '\''chgrp video /sys%p/stop_timeout; chmod g+w /sys%p/stop_timeout'\''\"' \
+    printf '%s\n' '# Let the video group set keyboard-backlight triggers and the firmware timeout (rice).' \
+      'ACTION==\"add\", SUBSYSTEM==\"leds\", KERNEL==\"*kbd_backlight\", RUN+=\"/bin/sh -c '\''chgrp video /sys%p/trigger /sys%p/stop_timeout 2>/dev/null; chmod g+w /sys%p/trigger /sys%p/stop_timeout 2>/dev/null; true'\''\"' \
       > '$UDEV_RULE' &&
     udevadm control --reload &&
     udevadm trigger --action=add --subsystem-match=leds &&
@@ -3914,6 +3924,397 @@ fi
 if [ -e "$LED/stop_timeout" ] && [ ! -w "$LED/stop_timeout" ] \
    && ! id -nG | tr ' ' '\n' | grep -qx video; then
   note "Log out and back in once so the 'video' group can set the firmware timer"
+fi
+RICE_EOF
+cat > "$BIN/kbd-backlight-fx.sh" <<'RICE_EOF'
+#!/usr/bin/env bash
+# Keyboard-backlight effects. The mode is saved in ~/.config/rice/kbd-backlight-fx
+# and re-applied at login by swayidle-launch.sh (--apply). Reachable from the
+# App Menu ("Keyboard Backlight Effect").
+#   kbd-backlight-fx.sh            # rofi picker
+#   kbd-backlight-fx.sh <mode>     # set directly: off notify breathe caffeine
+#                                  #               micmute capslock disk
+#   kbd-backlight-fx.sh --apply    # re-apply the saved mode (no relaunches)
+# Modes:
+#   notify    3 quick blinks per normal/critical notification - a dunst drop-in
+#             (~/.config/dunst/dunstrc.d/) runs kbd-backlight-flash.sh
+#   breathe   steps up and down through the backlight levels (software loop)
+#   caffeine  heartbeat pulse while Caffeine is on (software loop)
+#   micmute / capslock / disk
+#             kernel LED triggers: the backlight follows mic mute, Caps Lock or
+#             disk I/O. They take over the LED, so the idle timeout's swayidle
+#             fallback is skipped while one is active.
+# The trigger file is root-only; a udev rule (installed by the rice installer,
+# or once from here via pkexec) gives the 'video' group write access.
+set -u
+export PATH="$HOME/.local/bin:$PATH"
+
+CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/rice"
+CONF="$CONF_DIR/kbd-backlight-fx"
+LEVEL_FILE="${XDG_CACHE_HOME:-$HOME/.cache}/rice/kbd-backlight-level"
+RUN_DIR="${XDG_RUNTIME_DIR:-/tmp}"
+PIDFILE="$RUN_DIR/kbd-backlight-fx.pid"
+DUNST_DROPIN="${XDG_CONFIG_HOME:-$HOME/.config}/dunst/dunstrc.d/90-kbd-backlight-flash.conf"
+ROFI_THEME="$HOME/.config/rofi/current.rasi"
+UDEV_RULE=/etc/udev/rules.d/90-rice-kbd-backlight.rules
+
+note() { notify-send -h string:x-dunst-stack-tag:kbd-backlight "Keyboard backlight" "$1" 2>/dev/null || true; }
+
+LED=""
+for d in /sys/class/leds/*kbd_backlight*; do
+  [ -e "$d/brightness" ] && { LED="$d"; break; }
+done
+if [ -z "$LED" ]; then
+  [ "${1:-}" = "--apply" ] || note "No keyboard backlight found on this machine"
+  exit 0
+fi
+DEV=$(basename "$LED")
+MAX=$(cat "$LED/max_brightness" 2>/dev/null || echo 1)
+[ "$MAX" -ge 1 ] 2>/dev/null || MAX=1
+
+setlvl() { brightnessctl -q -d "$DEV" set "$1" >/dev/null 2>&1; }
+
+saved_level() {
+  local v=""
+  [ -r "$LEVEL_FILE" ] && v=$(tr -dc '0-9' < "$LEVEL_FILE" | head -c 6)
+  if [ -n "$v" ] && [ "$v" -gt 0 ] && [ "$v" -le "$MAX" ]; then echo "$v"; else echo "$MAX"; fi
+}
+save_level() {  # remember the user's level before an effect takes the LED
+  local cur
+  cur=$(cat "$LED/brightness" 2>/dev/null || echo 0)
+  if [ "$cur" -gt 0 ] 2>/dev/null; then
+    mkdir -p "$(dirname "$LEVEL_FILE")"
+    printf '%s\n' "$cur" > "$LEVEL_FILE"
+  fi
+}
+
+# ---- internal: the software effect loops --------------------------------------
+if [ "${1:-}" = "--loop" ]; then
+  mode="${2:-breathe}"
+  trap 'setlvl "$(saved_level)"; exit 0' TERM INT
+  # Level ramp 0..MAX in at most 6 steps, then back down.
+  steps=$(( MAX < 6 ? MAX : 6 ))
+  up=(); for ((i = 0; i <= steps; i++)); do up+=( $(( MAX * i / steps )) ); done
+  ramp=( "${up[@]}" ); for ((i = steps - 1; i >= 1; i--)); do ramp+=( "${up[$i]}" ); done
+  restored=1
+  while :; do
+    case "$mode" in
+      breathe)
+        for l in "${ramp[@]}"; do setlvl "$l"; sleep 0.35; done
+        ;;
+      caffeine)
+        cpid="$RUN_DIR/caffeine.pid"
+        if [ -f "$cpid" ] && kill -0 "$(cat "$cpid" 2>/dev/null)" 2>/dev/null; then
+          restored=0
+          setlvl "$MAX"; sleep 0.15; setlvl 0; sleep 0.15
+          setlvl "$MAX"; sleep 0.15; setlvl 0; sleep 1.4
+        else
+          [ "$restored" -eq 0 ] && { setlvl "$(saved_level)"; restored=1; }
+          sleep 2
+        fi
+        ;;
+      *) exit 0 ;;
+    esac
+  done
+fi
+
+# ---- apply a mode ---------------------------------------------------------------
+trigger_now() { sed -n 's/.*\[\([^]]*\)\].*/\1/p' "$LED/trigger" 2>/dev/null; }
+
+ensure_trigger_access() {
+  [ -w "$LED/trigger" ] && return 0
+  if ! grep -qs trigger "$UDEV_RULE" && command -v pkexec >/dev/null 2>&1; then
+    pkexec /bin/sh -c "
+      printf '%s\n' '# Let the video group set keyboard-backlight triggers and the firmware timeout (rice).' \
+        'ACTION==\"add\", SUBSYSTEM==\"leds\", KERNEL==\"*kbd_backlight\", RUN+=\"/bin/sh -c '\''chgrp video /sys%p/trigger /sys%p/stop_timeout 2>/dev/null; chmod g+w /sys%p/trigger /sys%p/stop_timeout 2>/dev/null; true'\''\"' \
+        > '$UDEV_RULE' &&
+      udevadm control --reload &&
+      udevadm trigger --action=add --subsystem-match=leds &&
+      udevadm settle --timeout=5" 2>/dev/null || true
+  fi
+  [ -w "$LED/trigger" ]
+}
+
+apply() {
+  local mode="$1"
+  # 1. stop any running loop (its TERM trap restores the saved level)
+  if [ -f "$PIDFILE" ]; then
+    kill "$(cat "$PIDFILE")" 2>/dev/null
+    rm -f "$PIDFILE"
+  fi
+  # 2. release a kernel trigger we may have set
+  local t; t=$(trigger_now)
+  if [ -n "$t" ] && [ "$t" != "none" ] && [ -w "$LED/trigger" ]; then
+    printf 'none\n' > "$LED/trigger" 2>/dev/null
+    setlvl "$(saved_level)"
+  fi
+  # 3. notification flash drop-in
+  if [ "$mode" = "notify" ]; then
+    mkdir -p "$(dirname "$DUNST_DROPIN")"
+    cat > "$DUNST_DROPIN" <<EOF
+# Written by kbd-backlight-fx.sh ("Flash on notifications"). Remove via the
+# App Menu > Keyboard Backlight Effect > Normal.
+[kbd_flash_normal]
+    msg_urgency = normal
+    script = $HOME/.local/bin/kbd-backlight-flash.sh
+
+[kbd_flash_critical]
+    msg_urgency = critical
+    script = $HOME/.local/bin/kbd-backlight-flash.sh
+EOF
+    dunstctl reload >/dev/null 2>&1 || true
+  elif [ -e "$DUNST_DROPIN" ]; then
+    rm -f "$DUNST_DROPIN"
+    dunstctl reload >/dev/null 2>&1 || true
+  fi
+  # 4. start the mode
+  case "$mode" in
+    breathe|caffeine)
+      save_level
+      setsid "$0" --loop "$mode" >/dev/null 2>&1 < /dev/null &
+      echo $! > "$PIDFILE"
+      ;;
+    micmute|capslock|disk)
+      local trig
+      case "$mode" in
+        micmute)  trig=audio-micmute ;;
+        capslock) trig=kbd-capslock ;;
+        disk)     trig=disk-activity ;;
+      esac
+      if ! ensure_trigger_access; then
+        return 2
+      fi
+      if ! grep -qw -- "$trig" "$LED/trigger"; then
+        return 3
+      fi
+      save_level
+      printf '%s\n' "$trig" > "$LED/trigger" 2>/dev/null || return 2
+      ;;
+  esac
+  return 0
+}
+
+if [ "${1:-}" = "--apply" ]; then
+  mode=off
+  [ -r "$CONF" ] && mode=$(tr -dc 'a-z' < "$CONF" | head -c 16)
+  apply "${mode:-off}"
+  exit 0
+fi
+
+label() {
+  case "$1" in
+    off) echo "Normal (no effect)" ;;      notify)   echo "Flash on notifications" ;;
+    breathe) echo "Breathing" ;;           caffeine) echo "Pulse while Caffeine is on" ;;
+    micmute) echo "Mic-mute indicator" ;;  capslock) echo "Caps Lock indicator" ;;
+    disk) echo "Disk activity" ;;          *) echo "$1" ;;
+  esac
+}
+
+cur=off
+[ -r "$CONF" ] && cur=$(tr -dc 'a-z' < "$CONF" | head -c 16)
+[ -n "$cur" ] || cur=off
+
+if [ "$#" -ge 1 ]; then
+  mode="$1"
+else
+  OPTS=$'  Normal (no effect)\n  Flash on notifications\n  Breathing\n  Pulse while Caffeine is on\n  Mic-mute indicator\n  Caps Lock indicator\n  Disk activity'
+  CHOSEN=$(printf '%s' "$OPTS" | rofi -dmenu -i -p "Keyboard backlight" \
+            -mesg "Currently: $(label "$cur")" -theme "$ROFI_THEME")
+  [ -z "$CHOSEN" ] && exit 0
+  case "$CHOSEN" in
+    *Normal*)   mode=off ;;      *Flash*)    mode=notify ;;
+    *Breathing*) mode=breathe ;; *Caffeine*) mode=caffeine ;;
+    *Mic-mute*) mode=micmute ;;  *Caps*)     mode=capslock ;;
+    *Disk*)     mode=disk ;;     *) exit 0 ;;
+  esac
+fi
+case "$mode" in
+  off|notify|breathe|caffeine|micmute|capslock|disk) ;;
+  *) echo "usage: $(basename "$0") [off|notify|breathe|caffeine|micmute|capslock|disk|--apply]" >&2; exit 1 ;;
+esac
+
+case "$mode" in
+  micmute|capslock|disk)
+    if ! ensure_trigger_access; then
+      note "No permission to change the backlight trigger (log out and back in once, then try again)"
+      exit 1
+    fi
+    ;;
+esac
+
+mkdir -p "$CONF_DIR"
+printf '%s\n' "$mode" > "$CONF"
+
+# swayidle-launch.sh re-runs `--apply` and skips the idle-timeout fallback while
+# an effect owns the LED, so go through it rather than applying here.
+if [ -x "$HOME/.local/bin/swayidle-launch.sh" ]; then
+  "$HOME/.local/bin/swayidle-launch.sh" >/dev/null 2>&1 &
+  disown 2>/dev/null || true
+  sleep 0.5
+else
+  apply "$mode"
+fi
+
+case "$mode" in
+  micmute|capslock|disk)
+    t=$(trigger_now)
+    if [ "$t" = "none" ] || [ -z "$t" ]; then
+      printf 'off\n' > "$CONF"
+      note "This laptop's backlight doesn't support \"$(label "$mode")\""
+      exit 1
+    fi
+    ;;
+esac
+note "Effect: $(label "$mode")"
+RICE_EOF
+cat > "$BIN/kbd-backlight-flash.sh" <<'RICE_EOF'
+#!/usr/bin/env bash
+# Blink the keyboard backlight 3 times, then put it back where it was. Run by
+# dunst for each normal/critical notification when the "Flash on notifications"
+# effect is on (kbd-backlight-fx.sh writes the dunst drop-in that calls this).
+# dunst passes appname/summary/body/icon/urgency as arguments; they're unused.
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/kbd-backlight-flash.lock"
+flock -n 9 || exit 0   # a burst of notifications gives one flash, not a pile-up
+
+LED=""
+for d in /sys/class/leds/*kbd_backlight*; do
+  [ -e "$d/brightness" ] && { LED="$d"; break; }
+done
+[ -n "$LED" ] || exit 0
+DEV=$(basename "$LED")
+MAX=$(cat "$LED/max_brightness" 2>/dev/null || echo 1)
+CUR=$(cat "$LED/brightness" 2>/dev/null || echo 0)
+
+setlvl() { brightnessctl -q -d "$DEV" set "$1" >/dev/null 2>&1; }
+
+for _ in 1 2 3; do
+  setlvl 0;      sleep 0.12
+  setlvl "$MAX"; sleep 0.12
+done
+setlvl "$CUR"
+RICE_EOF
+cat > "$BIN/power-profile.sh" <<'RICE_EOF'
+#!/usr/bin/env bash
+# Power profile picker + waybar backend. Talks to the power-profiles D-Bus API
+# directly, so it works with both power-profiles-daemon and tuned-ppd (which
+# ships no powerprofilesctl).
+#   power-profile.sh               # rofi picker (bar left-click, App Menu)
+#   power-profile.sh <profile>     # set directly: power-saver|balanced|performance
+#   power-profile.sh --next        # cycle to the next profile (bar right-click)
+#   power-profile.sh --waybar      # one JSON line for the custom/power-profile module
+# The bar module (custom/power-profile) replaces waybar's built-in
+# power-profiles-daemon module, whose left click always cycles profiles even
+# when an on-click command is set. Setting a profile refreshes the bar via
+# SIGRTMIN+11.
+set -u
+
+ROFI_THEME="$HOME/.config/rofi/current.rasi"
+
+# Prefer the current bus name, fall back to the legacy one.
+BUS="" OBJ="" IFACE=""
+for n in org.freedesktop.UPower.PowerProfiles net.hadess.PowerProfiles; do
+  o="/${n//.//}"
+  if busctl --system get-property "$n" "$o" "$n" ActiveProfile >/dev/null 2>&1; then
+    BUS=$n OBJ=$o IFACE=$n
+    break
+  fi
+done
+
+active() {
+  busctl --system get-property "$BUS" "$OBJ" "$IFACE" ActiveProfile 2>/dev/null \
+    | sed -n 's/^s "\(.*\)"$/\1/p'
+}
+# Profiles in the daemon's own order (power-saver, balanced, performance).
+profiles() {
+  busctl --system get-property "$BUS" "$OBJ" "$IFACE" Profiles 2>/dev/null \
+    | grep -o '"Profile" s "[^"]*"' | sed 's/.*s "\(.*\)"/\1/'
+}
+driver() {
+  busctl --system get-property "$BUS" "$OBJ" "$IFACE" Profiles 2>/dev/null \
+    | grep -o '"Driver" s "[^"]*"' | head -1 | sed 's/.*s "\(.*\)"/\1/'
+}
+set_profile() {
+  busctl --system set-property "$BUS" "$OBJ" "$IFACE" ActiveProfile s "$1" 2>/dev/null || return 1
+  pkill -RTMIN+11 -x waybar 2>/dev/null || true
+}
+label() {
+  case "$1" in
+    power-saver) echo "Power Saver" ;;
+    balanced)    echo "Balanced" ;;
+    performance) echo "Performance" ;;
+    *)           echo "$1" ;;
+  esac
+}
+note() { notify-send -h string:x-dunst-stack-tag:power-profile "Power profile" "$1" 2>/dev/null || true; }
+
+if [ "${1:-}" = "--waybar" ]; then
+  if [ -z "$BUS" ]; then
+    printf '{"text":"","alt":"default","class":"unavailable","tooltip":"Power profiles unavailable (no power-profiles-daemon / tuned-ppd)"}\n'
+    exit 0
+  fi
+  p=$(active)
+  printf '{"text":"%s","alt":"%s","class":"%s","tooltip":"Power profile: %s\\nDriver: %s\\nClick to choose, right-click to cycle"}\n' \
+    "$p" "$p" "$p" "$p" "$(driver)"
+  exit 0
+fi
+
+if [ -z "$BUS" ]; then
+  note "Power profiles unavailable (no power-profiles-daemon / tuned-ppd)"
+  exit 1
+fi
+
+cur=$(active)
+mapfile -t ALL < <(profiles)
+[ "${#ALL[@]}" -gt 0 ] || { note "No power profiles reported"; exit 1; }
+
+if [ "${1:-}" = "--next" ]; then
+  want=${ALL[0]}
+  for i in "${!ALL[@]}"; do
+    if [ "${ALL[$i]}" = "$cur" ]; then
+      want=${ALL[$(( (i + 1) % ${#ALL[@]} ))]}
+      break
+    fi
+  done
+elif [ "$#" -ge 1 ]; then
+  want=$1
+else
+  icon() {
+    case "$1" in
+      power-saver) printf '\U000f0f86' ;;   # 󰾆
+      balanced)    printf '' ;;       #
+      performance) printf '' ;;       #
+      *)           printf '' ;;
+    esac
+  }
+  # Highest-performance first reads naturally top-down in a menu.
+  menu="" sel=0 n=0
+  for ((i = ${#ALL[@]} - 1; i >= 0; i--)); do
+    p=${ALL[$i]}
+    line="$(icon "$p")  $(label "$p")"
+    [ "$p" = "$cur" ] && { line="$line  (current)"; sel=$n; }
+    menu+="$line"$'\n'
+    n=$((n + 1))
+  done
+  CHOSEN=$(printf '%s' "$menu" | rofi -dmenu -i -p "Power profile" -selected-row "$sel" \
+            -mesg "Currently: $(label "$cur")" -theme "$ROFI_THEME")
+  [ -z "$CHOSEN" ] && exit 0
+  want=""
+  for p in "${ALL[@]}"; do
+    case "$CHOSEN" in *"$(label "$p")"*) want=$p ;; esac
+  done
+  [ -n "$want" ] || exit 0
+fi
+
+if ! printf '%s\n' "${ALL[@]}" | grep -qx -- "$want"; then
+  note "Unknown profile: $want (available: ${ALL[*]})"
+  exit 1
+fi
+[ "$want" = "$cur" ] && exit 0
+if set_profile "$want"; then
+  note "$(label "$want")"
+else
+  note "Could not switch to $(label "$want")"
+  exit 1
 fi
 RICE_EOF
 cat > "$BIN/set-window-opacity.sh" <<'RICE_EOF'
@@ -4494,6 +4895,8 @@ LABELS=(
   $'  Preview Screensaver'
   $'  Set Screensaver Timeout'
   $'\uf11c  Keyboard Backlight Timeout'
+  $'\uf0eb  Keyboard Backlight Effect'
+  $'\uf0e7  Power Profile'
   $'  Set Window Transparency'
   $'  Set AI Window Folder'
   $'  AI API Keys'
@@ -4520,6 +4923,8 @@ COMMANDS=(
   "kitty --class Screensaver -e ~/.local/bin/screensaver.sh"
   "~/.local/bin/set-screensaver-timeout.sh"
   "~/.local/bin/set-kbd-backlight-timeout.sh"
+  "~/.local/bin/kbd-backlight-fx.sh"
+  "~/.local/bin/power-profile.sh"
   "~/.local/bin/set-window-opacity.sh"
   "kitty --class AppMenuTask -e ~/.local/bin/set-ai-window-folder.sh"
   "if [ -x ~/.local/bin/ai-key-manager ]; then ~/.local/bin/ai-key-manager; else ai-key-manager; fi"
@@ -5455,6 +5860,42 @@ def adapt_config(cfg, name):
         "on-click": "~/.local/bin/caffeine-toggle.sh",
         "tooltip": True,
     }
+
+    # 3c2. power-profiles-daemon -> custom/power-profile: the native module's
+    #      left click ALWAYS cycles profiles (an on-click command would run on
+    #      top of that), so there's no way to give it a picker. Swap it for a
+    #      custom module backed by ~/.local/bin/power-profile.sh: same look
+    #      (the theme's own format/format-icons, keyed by the JSON "alt" =
+    #      profile name; the CSS is renamed in render_theme), left click opens
+    #      the rofi profile picker, right click cycles. Instant refresh after a
+    #      change via SIGRTMIN+11; the interval catches changes made elsewhere.
+    ppd = cfg.get("power-profiles-daemon")
+    if isinstance(ppd, dict):
+        for lk in ("modules-left", "modules-center", "modules-right"):
+            arr = cfg.get(lk)
+            if isinstance(arr, list):
+                cfg[lk] = ["custom/power-profile" if m == "power-profiles-daemon" else m
+                           for m in arr]
+        for key, blk in list(cfg.items()):
+            if isinstance(blk, dict) and isinstance(blk.get("modules"), list):
+                blk["modules"] = ["custom/power-profile" if m == "power-profiles-daemon" else m
+                                  for m in blk["modules"]]
+        cfg.pop("power-profiles-daemon", None)
+        pp = {
+            "exec": "~/.local/bin/power-profile.sh --waybar",
+            "return-type": "json",
+            "interval": 5,
+            "signal": 11,
+            "format": ppd.get("format", "{icon}"),
+            "on-click": "~/.local/bin/power-profile.sh",
+            "on-click-right": "~/.local/bin/power-profile.sh --next",
+            "tooltip": ppd.get("tooltip", True),
+        }
+        if isinstance(ppd.get("format-icons"), dict):
+            pp["format-icons"] = ppd["format-icons"]
+        if "justify" in ppd:
+            pp["justify"] = ppd["justify"]
+        cfg["custom/power-profile"] = pp
 
     # 3d. mpris: pin interval to 1s. The module is event-driven by default
     #     (interval 0 = refresh only on MPRIS property changes), but the
@@ -6491,6 +6932,12 @@ def process_theme(src_dir, name):
             "background-color: @red;")
         css_text = css_text.replace(
             "}\n\n\n#network.disconnected,", "}\n*/\n\n\n#network.disconnected,", 1)
+
+    # power-profiles-daemon became custom/power-profile in the config (see
+    # 3c2), so its widget id is now #custom-power-profile; rename the
+    # selectors (the .balanced/.performance/.power-saver classes carry over
+    # from the module's JSON "class").
+    css_text = css_text.replace("#power-profiles-daemon", "#custom-power-profile")
 
     # per-theme geometry retunes (e.g. slim the v7.x pill bars to the v7.2 look)
     for find, repl in THEME_CSS_SUBS.get(name, []):

@@ -81,8 +81,8 @@ printf '%s\n' "$secs" > "$CONF"
 if [ -e "$LED/stop_timeout" ] && [ ! -w "$LED/stop_timeout" ] \
    && [ ! -e "$UDEV_RULE" ] && command -v pkexec >/dev/null 2>&1; then
   pkexec /bin/sh -c "
-    printf '%s\n' '# Let the video group set the keyboard-backlight firmware timeout (rice).' \
-      'ACTION==\"add\", SUBSYSTEM==\"leds\", KERNEL==\"*kbd_backlight\", TEST==\"stop_timeout\", RUN+=\"/bin/sh -c '\''chgrp video /sys%p/stop_timeout; chmod g+w /sys%p/stop_timeout'\''\"' \
+    printf '%s\n' '# Let the video group set keyboard-backlight triggers and the firmware timeout (rice).' \
+      'ACTION==\"add\", SUBSYSTEM==\"leds\", KERNEL==\"*kbd_backlight\", RUN+=\"/bin/sh -c '\''chgrp video /sys%p/trigger /sys%p/stop_timeout 2>/dev/null; chmod g+w /sys%p/trigger /sys%p/stop_timeout 2>/dev/null; true'\''\"' \
       > '$UDEV_RULE' &&
     udevadm control --reload &&
     udevadm trigger --action=add --subsystem-match=leds &&
