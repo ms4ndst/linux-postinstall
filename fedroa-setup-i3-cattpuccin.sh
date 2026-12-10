@@ -1147,9 +1147,9 @@ EOF
 # Battery (laptop) and backlight detection - baked into the config below via
 # placeholder substitution so desktops without one still get a valid config
 # (an unreferenced module is loaded lazily and silently ignored by polybar).
-BATTERY_NAME="$(ls /sys/class/power_supply 2>/dev/null | grep -m1 -E '^BAT')"
-AC_NAME="$(ls /sys/class/power_supply 2>/dev/null | grep -m1 -E '^(AC|ADP)')"
-BACKLIGHT_CARD="$(ls /sys/class/backlight 2>/dev/null | head -1)"
+BATTERY_NAME="$(ls /sys/class/power_supply 2>/dev/null | grep -m1 -E '^BAT' || true)"
+AC_NAME="$(ls /sys/class/power_supply 2>/dev/null | grep -m1 -E '^(AC|ADP)' || true)"
+BACKLIGHT_CARD="$(ls /sys/class/backlight 2>/dev/null | head -1 || true)"
 
 log "Writing polybar config (powerline-style, Catppuccin Mocha)..."
 mkdir -p "$CONF/polybar"
@@ -50453,6 +50453,10 @@ fi
 #      unit files themselves use.
 # ----------------------------------------------------------------------------
 log "Installing DPMS-wake-after-resume systemd-sleep hook (needs sudo)..."
+# /etc/systemd/system-sleep doesn't exist by default on Fedora either (only
+# /usr/lib/systemd/system-sleep does) - without it tee fails and set -e aborts
+# the whole installer here.
+sudo mkdir -p /etc/systemd/system-sleep
 sudo tee /etc/systemd/system-sleep/i3-dpms-wake > /dev/null <<'HOOKEOF'
 #!/bin/sh
 # systemd-sleep hook: forces the display back on after resume. On some

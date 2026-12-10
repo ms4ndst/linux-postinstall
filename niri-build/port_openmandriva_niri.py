@@ -55,8 +55,8 @@ OM_PREAMBLE = sp.OM_PREAMBLE
 # Niri source-build section = the Sway one MINUS the wdisplays block (niri uses
 # nwg-displays) PLUS an nwg-displays pipx install.
 NWG_DISPLAYS_BLOCK = r'''# nwg-displays (the niri/sway display-layout GUI wired to the app menu's
-# "Display Settings") - OpenMandriva may not package it, so install it from PyPI
-# via pipx when missing, with access to the system GTK/PyGObject bindings
+# "Display Settings") - OpenMandriva may not package it and PyPI doesn't carry
+# it, so pipx installs the pinned upstream tag from git when missing, with access to the system GTK/PyGObject bindings
 # (--system-site-packages). It calls wlr-randr/niri at runtime. wlr-randr (CLI)
 # and ~/.local/bin/arrange-displays.sh (Mod+Shift+o) manage monitors without it,
 # so this is best-effort like the rest of section 1a.
@@ -72,7 +72,7 @@ if ! command -v nwg-displays >/dev/null 2>&1; then
     OM_PIPX=/usr/local/bin/pipx
   fi
   if [ -n "$OM_PIPX" ] \
-      && sudo env PATH="/usr/local/bin:$PATH" "$OM_PIPX" install --global --system-site-packages nwg-displays >/dev/null 2>&1 \
+      && sudo env PATH="/usr/local/bin:$PATH" "$OM_PIPX" install --global --system-site-packages "git+https://github.com/nwg-piotr/nwg-displays@v0.5.0" >/dev/null 2>&1 \
       && command -v nwg-displays >/dev/null 2>&1; then
     log "nwg-displays installed."
   else
@@ -145,7 +145,7 @@ if ! command -v satty >/dev/null 2>&1; then
   esac
   if [ -n "$__satty_arch" ]; then
     __satty_tag=$(curl -fsSL https://api.github.com/repos/gabm/Satty/releases/latest 2>/dev/null \
-      | grep -oE '"tag_name":[[:space:]]*"v[0-9.]+"' | grep -oE 'v[0-9.]+')
+      | grep -oE '"tag_name":[[:space:]]*"v[0-9.]+"' | grep -oE 'v[0-9.]+' || true)
     [ -z "$__satty_tag" ] && __satty_tag=v0.22.0
     __satty_tmp="$(mktemp -d)"
     if curl -fsSL --retry 3 --max-time 120 -o "$__satty_tmp/satty.tar.gz" \
@@ -227,7 +227,7 @@ else
     OM_PIPX=/usr/local/bin/pipx
   fi
   MOORING_TAG="$(curl -fsSL https://api.github.com/repos/ms4ndst/mooring/releases/latest 2>/dev/null \
-    | grep -oE '"tag_name":[[:space:]]*"[^"]+"' | grep -oE 'v[0-9][^"]*')"
+    | grep -oE '"tag_name":[[:space:]]*"[^"]+"' | grep -oE 'v[0-9][^"]*' || true)"
   MOORING_TMP="$(mktemp -d)"
   if [ -n "$OM_PIPX" ] && [ -n "$MOORING_TAG" ] \
       && d="$(om_fetch_tarball "https://github.com/ms4ndst/mooring/archive/refs/tags/$MOORING_TAG.tar.gz" "$MOORING_TMP")" \
@@ -237,7 +237,7 @@ else
       /usr/local/share/applications/io.github.ms4ndst.Mooring.desktop 2>/dev/null || true
     sudo install -Dm644 "$d/data/io.github.ms4ndst.Mooring.metainfo.xml" \
       /usr/local/share/metainfo/io.github.ms4ndst.Mooring.metainfo.xml 2>/dev/null || true
-    __m_icon="$(find "$d" -name 'io.github.ms4ndst.Mooring.svg' | head -1)"
+    __m_icon="$(find "$d" -name 'io.github.ms4ndst.Mooring.svg' 2>/dev/null | head -1 || true)"
     [ -n "$__m_icon" ] && sudo install -Dm644 "$__m_icon" \
       /usr/local/share/icons/hicolor/scalable/apps/io.github.ms4ndst.Mooring.svg 2>/dev/null || true
     log "Mooring $MOORING_TAG installed - pair your phone in KDE Connect; the tray icon shows in Waybar."
@@ -368,7 +368,10 @@ fi''',
 
     # ---- main dnf install block ------------------------------------------
     sub('''log "Installing niri + the Wayland rice toolkit via dnf..."
-sudo dnf install -y \\
+# --skip-unavailable: dnf5 otherwise cancels the WHOLE transaction over a single
+# name the repos don't carry (nwg-displays once did exactly that - it isn't
+# packaged for Fedora, see the pipx install in section 9b).
+sudo dnf install -y --skip-unavailable \\
   niri \\
   waybar swaybg swayidle swaylock \\
   cava btop \\
@@ -381,7 +384,7 @@ sudo dnf install -y \\
   system-config-printer \\
   lxappearance papirus-icon-theme adwaita-cursor-theme \\
   fastfetch git curl unzip jq ImageMagick fortune-mod xdotool \\
-  brightnessctl playerctl pipx dex-autostart dnf-utils nwg-displays \\
+  brightnessctl playerctl pipx dex-autostart dnf-utils gtk-layer-shell \\
   solaar solaar-udev evolution-data-server \\
   plymouth plymouth-plugin-script \\
   gtk4 libadwaita python3-gobject python3-cairo \\

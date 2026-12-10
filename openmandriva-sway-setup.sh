@@ -486,7 +486,7 @@ if [ "$(printf '%s\n1.7\n' "$(om_dunst_ver)" | sort -V | head -1)" != "1.7" ]; t
     'pkgconfig(wayland-scanner)' 'pkgconfig(gdk-pixbuf-2.0)' 'pkgconfig(libnotify)' \
     'pkgconfig(glib-2.0)' 'pkgconfig(gio-2.0)' 'pkgconfig(pangocairo)' 'pkgconfig(cairo)'
   DUNST_TAG=$(curl -fsSL https://api.github.com/repos/dunst-project/dunst/releases/latest 2>/dev/null \
-    | grep -oE '"tag_name":[[:space:]]*"v[0-9.]+"' | grep -oE 'v[0-9.]+')
+    | grep -oE '"tag_name":[[:space:]]*"v[0-9.]+"' | grep -oE 'v[0-9.]+' || true)
   [ -z "$DUNST_TAG" ] && DUNST_TAG=v1.12.1
   # X11=0: build Wayland-ONLY (this is a niri/sway rice). dunst's default build
   # also enables X11, which drags in the x11/xinerama/xext/xrandr/xscrnsaver dev
@@ -863,7 +863,7 @@ exec ~/.local/bin/fix-mx-scroll.sh
 # lock before sleep. Kept in a script so the timeouts are easy to tune.
 exec_always ~/.local/bin/swayidle-launch.sh
 SWAY_EOF
-__xkb="$(localectl status 2>/dev/null | sed -n 's/.*X11 Layout: *//p' | head -1)"
+__xkb="$(localectl status 2>/dev/null | sed -n 's/.*X11 Layout: *//p' | head -1 || true)"
 sed -i "s/@@XKB_LAYOUT@@/${__xkb:-us}/" "$CONF/sway/config"
 printf 'seat seat0 xcursor_theme %s 24\n' "$CURSOR_THEME_NAME" > "$CONF/sway/cursor-theme.conf"
 
@@ -6870,7 +6870,7 @@ if ! command -v satty >/dev/null 2>&1; then
   esac
   if [ -n "$__sa_tgt" ]; then
     log "Installing satty (screenshot annotator)..."
-    __sa_tag="$(curl -fsSL https://api.github.com/repos/gabm/Satty/releases/latest 2>/dev/null | grep -oP '"tag_name":\s*"\K[^"]+' | head -1)"
+    __sa_tag="$(curl -fsSL https://api.github.com/repos/gabm/Satty/releases/latest 2>/dev/null | grep -oP '"tag_name":\s*"\K[^"]+' | head -1 || true)"
     __sa_tmp="$(mktemp -d)"
     if [ -n "$__sa_tag" ] \
        && curl -fsSL -o "$__sa_tmp/satty.tar.gz" "https://github.com/gabm/Satty/releases/download/${__sa_tag}/satty-${__sa_tgt}.tar.gz" \

@@ -5,6 +5,8 @@
 # is available (nwg-displays supports niri and writes the output blocks for
 # you), and otherwise points at NiriMod + prints the current outputs.
 set -u
+# nwg-displays is a pipx install in ~/.local/bin, which niri's spawn PATH may lack.
+export PATH="$HOME/.local/bin:$PATH"
 if command -v nwg-displays >/dev/null 2>&1; then
   exec nwg-displays
 fi

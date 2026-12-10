@@ -428,7 +428,7 @@ if [ "$(printf '%s\n1.7\n' "$(om_dunst_ver)" | sort -V | head -1)" != "1.7" ]; t
     'pkgconfig(glib-2.0)' 'pkgconfig(gio-2.0)' 'pkgconfig(pangocairo)' 'pkgconfig(cairo)' \
     'pkgconfig(gdk-pixbuf-2.0)' 'pkgconfig(libnotify)'
   DUNST_TAG=$(curl -fsSL https://api.github.com/repos/dunst-project/dunst/releases/latest 2>/dev/null \
-    | grep -oE '"tag_name":[[:space:]]*"v[0-9.]+"' | grep -oE 'v[0-9.]+')
+    | grep -oE '"tag_name":[[:space:]]*"v[0-9.]+"' | grep -oE 'v[0-9.]+' || true)
   [ -z "$DUNST_TAG" ] && DUNST_TAG=v1.13.2
   OMT="$(mktemp -d)"
   if d="$(om_fetch_tarball "https://github.com/dunst-project/dunst/archive/refs/tags/$DUNST_TAG.tar.gz" "$OMT")" \
@@ -1466,9 +1466,9 @@ EOF
 # Battery (laptop) and backlight detection - baked into the config below via
 # placeholder substitution so desktops without one still get a valid config
 # (an unreferenced module is loaded lazily and silently ignored by polybar).
-BATTERY_NAME="$(ls /sys/class/power_supply 2>/dev/null | grep -m1 -E '^BAT')"
-AC_NAME="$(ls /sys/class/power_supply 2>/dev/null | grep -m1 -E '^(AC|ADP)')"
-BACKLIGHT_CARD="$(ls /sys/class/backlight 2>/dev/null | head -1)"
+BATTERY_NAME="$(ls /sys/class/power_supply 2>/dev/null | grep -m1 -E '^BAT' || true)"
+AC_NAME="$(ls /sys/class/power_supply 2>/dev/null | grep -m1 -E '^(AC|ADP)' || true)"
+BACKLIGHT_CARD="$(ls /sys/class/backlight 2>/dev/null | head -1 || true)"
 
 log "Writing polybar config (powerline-style, Catppuccin Mocha)..."
 mkdir -p "$CONF/polybar"

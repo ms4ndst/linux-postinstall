@@ -184,7 +184,10 @@ if ! sudo dnf copr enable -y yalter/niri 2>/dev/null; then
 fi
 
 log "Installing niri + the Wayland rice toolkit via dnf..."
-sudo dnf install -y \
+# --skip-unavailable: dnf5 otherwise cancels the WHOLE transaction over a single
+# name the repos don't carry (nwg-displays once did exactly that - it isn't
+# packaged for Fedora, see the pipx install in section 9b).
+sudo dnf install -y --skip-unavailable \
   niri \
   waybar swaybg swayidle swaylock \
   cava btop \
@@ -197,7 +200,7 @@ sudo dnf install -y \
   system-config-printer \
   lxappearance papirus-icon-theme adwaita-cursor-theme \
   fastfetch git curl unzip jq ImageMagick fortune-mod xdotool \
-  brightnessctl playerctl pipx dex-autostart dnf-utils nwg-displays \
+  brightnessctl playerctl pipx dex-autostart dnf-utils gtk-layer-shell \
   solaar solaar-udev evolution-data-server \
   plymouth plymouth-plugin-script \
   gtk4 libadwaita python3-gobject python3-cairo \
@@ -707,7 +710,7 @@ include "themes/current.kdl"
 NIRI_KDL_EOF
 # Fill the system keyboard layout and the installed cursor theme into the
 # placeholders the config ships with.
-__xkb="$(localectl status 2>/dev/null | sed -n 's/.*X11 Layout: *//p' | head -1)"
+__xkb="$(localectl status 2>/dev/null | sed -n 's/.*X11 Layout: *//p' | head -1 || true)"
 sed -i "s/@@XKB_LAYOUT@@/${__xkb:-us}/" "$CONF/niri/config.kdl"
 sed -i "s/@@CURSOR_THEME@@/${CURSOR_THEME_NAME}/" "$CONF/niri/config.kdl"
 
@@ -5817,6 +5820,8 @@ cat > "$BIN/arrange-displays.sh" <<'RICE_EOF'
 # is available (nwg-displays supports niri and writes the output blocks for
 # you), and otherwise points at NiriMod + prints the current outputs.
 set -u
+# nwg-displays is a pipx install in ~/.local/bin, which niri's spawn PATH may lack.
+export PATH="$HOME/.local/bin:$PATH"
 if command -v nwg-displays >/dev/null 2>&1; then
   exec nwg-displays
 fi
@@ -8387,7 +8392,7 @@ else
   sudo dnf copr enable -y zeno/scrcpy >/dev/null 2>&1 \
     || warn "Could not enable the zeno/scrcpy COPR - Mooring's scrcpy dependency may fail to install."
   MOORING_URL="$(curl -fsSL https://api.github.com/repos/ms4ndst/mooring/releases/latest 2>/dev/null \
-    | grep -oP '"browser_download_url":\s*"\K[^"]*\.noarch\.rpm' | head -1)"
+    | grep -oP '"browser_download_url":\s*"\K[^"]*\.noarch\.rpm' | head -1 || true)"
   if [ -z "$MOORING_URL" ]; then
     warn "No Mooring RPM found in the latest release - get it from github.com/ms4ndst/mooring/releases."
   else
@@ -8419,7 +8424,7 @@ fi
 # Point GTK at the active rice theme if the generators produced one; otherwise
 # leave the system default. Cosmetic, best-effort.
 mkdir -p "$CONF/gtk-3.0" "$CONF/gtk-4.0" "$CONF/environment.d"
-GTK_THEME_NAME="Rice-$(cat "$CONF/waybar/current-theme-name" 2>/dev/null | sed -e 's/-square$//' -e 's/-numbered$//' -e 's/-alt$//')"
+GTK_THEME_NAME="Rice-$({ cat "$CONF/waybar/current-theme-name" 2>/dev/null || echo v1; } | sed -e 's/-square$//' -e 's/-numbered$//' -e 's/-alt$//')"
 if [ -d "$HOME/.themes/$GTK_THEME_NAME/gtk-3.0" ]; then
   printf '[Settings]\ngtk-theme-name=%s\ngtk-icon-theme-name=Papirus-Dark\ngtk-cursor-theme-name=%s\n' \
     "$GTK_THEME_NAME" "$CURSOR_THEME_NAME" > "$CONF/gtk-3.0/settings.ini"
@@ -8445,6 +8450,17 @@ if command -v pipx >/dev/null 2>&1; then
     || warn "pipx install terminaltexteffects failed - the screensaver (Mod+Escape / before an idle lock) won't animate until you run it manually."
 else
   warn "pipx not found - skipping the screensaver's tte dependency."
+fi
+
+# nwg-displays - the drag-and-drop display editor behind the App Menu's
+# "Arrange Displays". Not packaged for Fedora and not on PyPI, so pipx installs
+# the pinned upstream tag from git, with the system GTK/PyGObject/GtkLayerShell
+# bindings (--system-site-packages). Optional: arrange-displays.sh falls back
+# to NiriMod without it.
+if command -v pipx >/dev/null 2>&1 && ! command -v nwg-displays >/dev/null 2>&1 \
+   && [ ! -x "$HOME/.local/bin/nwg-displays" ]; then
+  pipx install --system-site-packages "git+https://github.com/nwg-piotr/nwg-displays@v0.5.0" >/dev/null 2>&1 \
+    || warn "nwg-displays install failed - Arrange Displays falls back to NiriMod (Mod+Shift+S)."
 fi
 
 # Ookla's official speedtest CLI is the default engine of the App Menu's
