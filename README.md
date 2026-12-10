@@ -1422,6 +1422,19 @@ This is best-effort and never blocks the rest of the script — if snapper isn't
 
 All three rices ship an Omarchy-style **App Menu**: a floating rofi list (themed by the active `~/.config/rofi/current.rasi`) that gathers the rice's own utility scripts in one place. Open it with **`Mod+Alt+Space`**. Bar themes that have a menu button open it too. Type to filter and press Enter to run an item. The menu is `~/.local/bin/app-menu.sh`. The OpenMandriva ports ship the same menu as their Fedora sibling.
 
+<table>
+  <tr>
+    <th>niri</th>
+    <th>Sway</th>
+  </tr>
+  <tr>
+    <td valign="top"><img src="app-menu-niri.png" alt="niri App Menu" width="360"></td>
+    <td valign="top"><img src="app-menu-sway.png" alt="Sway App Menu" width="360"></td>
+  </tr>
+</table>
+
+*The niri and Sway App Menus. The menu takes the colours of whichever desktop theme is active.*
+
 Items marked 🖥️ open in their own small floating kitty window because they need typed input or `sudo`. All other items open a rofi picker or run directly. Most settings take effect immediately, with no re-login.
 
 | Menu item | What it does | niri | Sway | i3 |
