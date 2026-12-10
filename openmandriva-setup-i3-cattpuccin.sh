@@ -1312,7 +1312,9 @@ exec --no-startup-id numlockx on
 # OpenMandriva doesn't ship dex-autostart, so we use systemd's built-in
 # systemd-xdg-autostart-generator instead. It parses ~/.config/autostart and
 # /etc/xdg/autostart .desktop files, respecting OnlyShowIn/NotShowIn.
-exec --no-startup-id sh -c 'systemctl --user set-environment XDG_CURRENT_DESKTOP=i3; systemctl --user daemon-reload; systemctl --user start xdg-desktop-autostart.target'
+# xdg-desktop-autostart.target refuses a manual start, so ~/.local/bin/
+# xdg-autostart.sh starts the generator's units directly.
+exec --no-startup-id ~/.local/bin/xdg-autostart.sh i3
 # MX Anywhere 3S needs its Scroll Wheel Resolution HID++ feature toggled
 # off-then-on after every reconnect (reboot, sleep/wake) for scrolling to
 # work properly - see ~/.local/bin/fix-mx-scroll.sh for why a plain "set to
@@ -13606,7 +13608,29 @@ cat > "$BIN/calendar-reminder-daemon-launch.sh" <<'EOF'
 # xdg-desktop-portal duplication guard, just self-matching instead of
 # duplicating. Kept as a separate file so pgrep -f's search text has no
 # reason to appear in the checking process's own command line at all.
-pgrep -f calendar-reminder-daemon.py >/dev/null || exec python3 ~/.local/bin/calendar-reminder-daemon.py
+# OpenMandriva: launch evolution-alarm-notify instead - OM's
+# evolution-data-server has no GObject typelibs, so the python daemon can't
+# import ECal. Settings are re-asserted every login so a gsettings write the
+# installer made without a session bus can't be lost:
+#   notify-with-tray=true   -> no reminders dialogue; each reminder is sent as
+#                              a desktop notification (dunst), nothing else
+#   notify-enable-display   -> keep the notification itself on
+EDS_CAL=org.gnome.evolution-data-server.calendar
+if gsettings list-keys "$EDS_CAL" >/dev/null 2>&1; then
+  gsettings set "$EDS_CAL" notify-with-tray true
+  gsettings set "$EDS_CAL" notify-enable-display true
+  gsettings set "$EDS_CAL" notify-window-on-top false
+fi
+systemctl --user unmask evolution-alarm-notify.service >/dev/null 2>&1
+# It's a Type=dbus user unit; start it directly (PartOf graphical-session.target
+# doesn't block an explicit start). Fall back to the binary if the unit is
+# missing or failed - never twice: the unit's BusName makes a 2nd copy exit.
+if ! systemctl --user start evolution-alarm-notify.service >/dev/null 2>&1; then
+  for b in /usr/libexec/evolution-data-server/evolution-alarm-notify \
+           /usr/lib/evolution-data-server/evolution-alarm-notify; do
+    [ -x "$b" ] && { pgrep -f "$b" >/dev/null || exec "$b"; break; }
+  done
+fi
 EOF
 chmod +x "$BIN/calendar-reminder-daemon-launch.sh"
 
@@ -13704,32 +13728,41 @@ Hidden=true
 EOF
 done
 
-# evolution-alarm-notify's own reminder popup is always Catppuccin Mocha
-# regardless of the active desktop theme and isn't covered by this rice's
-# theme switcher (GTK apps aren't themed per-theme here - see
-# calendar-reminder-daemon.py above for the rationale). Same Hidden=true
-# autostart override as above, but evolution-alarm-notify is ALSO
-# D-Bus-activatable (BusName=org.gnome.Evolution-alarm-notify in its own
-# systemd --user unit), which bypasses a plain autostart Hidden=true the
-# moment anything touches its D-Bus name - `systemctl --user mask` is
-# needed in addition to actually stop it from ever running.
-log "Disabling evolution-alarm-notify's own popup (calendar-reminder-daemon.py replaces it)..."
-cat > "$CONF/autostart/org.gnome.Evolution-alarm-notify.desktop" <<EOF
-[Desktop Entry]
-Name=Evolution Alarm Notify
-Exec=evolution-alarm-notify
-Type=Application
-Hidden=true
-EOF
-# On OpenMandriva evolution-data-server ships evolution-alarm-notify as an
-# autostart entry only - no systemd --user unit and no D-Bus activation file
-# - so the Hidden=true override above already stops it, and there's no unit
-# to mask (systemctl --user mask would just fail). Mask it only where a unit
-# actually exists.
-if ls /usr/lib/systemd/user/evolution-alarm-notify.service /etc/systemd/user/evolution-alarm-notify.service >/dev/null 2>&1; then
-  systemctl --user mask evolution-alarm-notify.service >/dev/null 2>&1 \
-    || warn "Could not mask evolution-alarm-notify.service - its D-Bus-activated popup may still appear."
-fi
+# Calendar reminders on OpenMandriva come from evolution-data-server's own
+# evolution-alarm-notify (its EDS has no GObject typelibs, so the Fedora
+# calendar-reminder-daemon.py can't run). calendar-reminder-daemon-launch.sh
+# switches it to tray-only mode (no popup window - reminders become dunst
+# notifications) and starts it at every i3 login. Undo any earlier mask
+# from a previous run of this script.
+rm -f "$CONF/autostart/org.gnome.Evolution-alarm-notify.desktop"
+systemctl --user unmask evolution-alarm-notify.service >/dev/null 2>&1 || true
+gsettings set org.gnome.evolution-data-server.calendar notify-with-tray true 2>/dev/null || true
+
+# XDG autostart without dex (OpenMandriva ships none). systemd's
+# xdg-autostart-generator turns ~/.config/autostart + /etc/xdg/autostart
+# entries into app-*@autostart.service units wanted by
+# xdg-desktop-autostart.target - but that target refuses a manual start
+# (RefuseManualStart=yes) and normally comes up only with
+# graphical-session.target, which this session never activates. So start the
+# generated units themselves at every login; each one's ExecCondition still
+# applies OnlyShowIn/NotShowIn against XDG_CURRENT_DESKTOP, and starting one
+# that is already running is a no-op.
+cat > "$BIN/xdg-autostart.sh" <<'XDGEOF'
+#!/usr/bin/env bash
+# Usage: xdg-autostart.sh <desktop name for XDG_CURRENT_DESKTOP>
+desktop="${1:?usage: xdg-autostart.sh <desktop>}"
+systemctl --user set-environment XDG_CURRENT_DESKTOP="$desktop"
+systemctl --user daemon-reload   # (re)runs systemd-xdg-autostart-generator
+wants="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/systemd/generator.late/xdg-desktop-autostart.target.wants"
+[ -d "$wants" ] || exit 0
+units=()
+for u in "$wants"/*.service; do
+  [ -e "$u" ] && units+=("${u##*/}")
+done
+[ "${#units[@]}" -gt 0 ] && systemctl --user start --no-block "${units[@]}"
+exit 0
+XDGEOF
+chmod +x "$BIN/xdg-autostart.sh"
 
 # ----------------------------------------------------------------------------
 # 6e. snixembed (StatusNotifierItem -> legacy XEmbed tray proxy)

@@ -856,7 +856,9 @@ exec ~/.local/bin/battwatch.sh
 # OpenMandriva doesn't ship dex-autostart, so use systemd's built-in
 # systemd-xdg-autostart-generator instead (parses ~/.config/autostart and
 # /etc/xdg/autostart .desktop files, respecting OnlyShowIn/NotShowIn).
-exec sh -c 'systemctl --user set-environment XDG_CURRENT_DESKTOP=sway; systemctl --user daemon-reload; systemctl --user start xdg-desktop-autostart.target'
+# xdg-desktop-autostart.target refuses a manual start, so ~/.local/bin/xdg-autostart.sh
+# starts the generator's units directly (see the installer's xdg-autostart.sh block).
+exec ~/.local/bin/xdg-autostart.sh sway
 exec ~/.local/bin/fix-mx-scroll.sh
 # Idle/lock: swayidle replaces the xss-lock + xset s/dpms stack. Screensaver +
 # lock at 20min; display off at 50min (strictly later, screensaver first);
@@ -6741,6 +6743,32 @@ done
 rm -f "$CONF/autostart/org.gnome.Evolution-alarm-notify.desktop"
 systemctl --user unmask evolution-alarm-notify.service >/dev/null 2>&1 || true
 gsettings set org.gnome.evolution-data-server.calendar notify-with-tray true 2>/dev/null || true
+
+# XDG autostart without dex (OpenMandriva ships none). systemd's
+# xdg-autostart-generator turns ~/.config/autostart + /etc/xdg/autostart
+# entries into app-*@autostart.service units wanted by
+# xdg-desktop-autostart.target - but that target refuses a manual start
+# (RefuseManualStart=yes) and normally comes up only with
+# graphical-session.target, which this session never activates. So start the
+# generated units themselves at every login; each one's ExecCondition still
+# applies OnlyShowIn/NotShowIn against XDG_CURRENT_DESKTOP, and starting one
+# that is already running is a no-op.
+cat > "$BIN/xdg-autostart.sh" <<'XDGEOF'
+#!/usr/bin/env bash
+# Usage: xdg-autostart.sh <desktop name for XDG_CURRENT_DESKTOP>
+desktop="${1:?usage: xdg-autostart.sh <desktop>}"
+systemctl --user set-environment XDG_CURRENT_DESKTOP="$desktop"
+systemctl --user daemon-reload   # (re)runs systemd-xdg-autostart-generator
+wants="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/systemd/generator.late/xdg-desktop-autostart.target.wants"
+[ -d "$wants" ] || exit 0
+units=()
+for u in "$wants"/*.service; do
+  [ -e "$u" ] && units+=("${u##*/}")
+done
+[ "${#units[@]}" -gt 0 ] && systemctl --user start --no-block "${units[@]}"
+exit 0
+XDGEOF
+chmod +x "$BIN/xdg-autostart.sh"
 
 # ----------------------------------------------------------------------------
 # 6e. snixembed (StatusNotifierItem -> legacy XEmbed tray proxy)

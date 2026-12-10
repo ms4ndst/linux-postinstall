@@ -862,7 +862,7 @@ The same Sway + HANCORE rice for **OpenMandriva** — generated from the Fedora 
 | udiskie | Not packaged anywhere in OM — installed via `pipx --system-site-packages` |
 | power-profiles-daemon | OM has no `tuned-ppd`, so the Fedora conflict doesn't exist — a clean install, the bar widget just works |
 | Strata deps | Same upstream tarball install with OM package names (`gtk4.0`, `lib64poppler-glib`, `gstreamer1.0-plugins-*`, `gstreamer1.0-libav`, `ffmpegthumbs`, `lib64raw`) |
-| Autostart | OM doesn't ship `dex-autostart` — systemd's `xdg-autostart-generator` takes over in the sway config |
+| Autostart | OM doesn't ship `dex-autostart`. systemd's `xdg-autostart-generator` takes over: `~/.local/bin/xdg-autostart.sh` starts its units at login, because `xdg-desktop-autostart.target` refuses a manual start |
 
 **Installation & usage:** identical to the Fedora script — run as your own user (never sudo; it calls sudo itself where needed), it takes a snapper snapshot first, asks whether to wipe existing desktop themes, then installs, adapts the HANCORE collection and writes every config into `$HOME`:
 
@@ -1274,7 +1274,7 @@ sudo plymouth-set-default-theme -R bgrt
 - OpenMandriva maintains an official package in its repository tree (`OpenMandrivaAssociation/i3lock-color`). The script attempts direct installation via `sudo dnf install -y --allowerasing i3lock-color`. If the active mirror does not carry the binary package, it falls back to compiling from source ([Raymo111/i3lock-color](https://github.com/Raymo111/i3lock-color)) into `~/.local/bin/i3lock`. `lock.sh` supports both seamlessly.
 
 **Autostart:**
-- Replaced `dex-autostart` with systemd's built-in `xdg-desktop-autostart.target` (via `systemctl --user`) — `dex`/`dex-autostart` isn't packaged for OpenMandriva, and the generator ships with `systemd` itself.
+- Replaced `dex-autostart` with systemd's built-in `xdg-autostart-generator`, because `dex`/`dex-autostart` isn't packaged for OpenMandriva and the generator ships with `systemd` itself. `xdg-desktop-autostart.target` refuses a manual start and i3 never activates `graphical-session.target`, so `~/.local/bin/xdg-autostart.sh i3` starts the generated `app-*@autostart.service` units at login. Each unit still applies `OnlyShowIn`/`NotShowIn`.
 
 **Distro branding & assets:**
 - **Screensaver:** Reads `/usr/share/icons/hicolor/scalable/apps/openmandriva.svg` (with symlink fallback to `/usr/share/icons/openmandriva.svg` and `distributor-logo.svg`) to generate half-block terminal art, with `fastfetch --logo OpenMandriva` fallback. `set-screensaver-text.sh reset` regenerates this OpenMandriva logo.
