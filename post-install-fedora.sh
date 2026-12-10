@@ -405,7 +405,10 @@ create_menu_category() {
 }
 
 display_summary() {
-    clear
+    # No `clear` here: whatever the installer just printed (NVIDIA Secure
+    # Boot/MOK steps, DisplayLink, Timeshift, rclone notes...) stays visible
+    # above the summary.
+    echo
     ui_header "INSTALLATION SUMMARY"
     echo
     printf "  ${SUBTEXT}%-11s${NC}${TEXT}${BOLD}%s${NC}\n" "Total"     "$((TOTAL_INSTALLED+TOTAL_FAILED+TOTAL_SKIPPED))"
@@ -3692,7 +3695,48 @@ EOF
 # exists for it anyway). "Drivers & Extra Repos" (NVIDIA, Terra) is new -
 # Ubuntu's script had no GPU-driver category at all.
 
+# The per-category arrays above are reset before every category (they feed
+# that category's app folder + summary); these accumulate the whole session
+# for the exit summary, the log and the "S" view.
+declare -a SESSION_INSTALLED=() SESSION_FAILED=() SESSION_SKIPPED=()
+SESSION_TOTAL_INSTALLED=0; SESSION_TOTAL_FAILED=0; SESSION_TOTAL_SKIPPED=0
+
+flush_tracking() {
+    SESSION_INSTALLED+=("${INSTALLED_PACKAGES[@]}")
+    SESSION_FAILED+=("${FAILED_PACKAGES[@]}")
+    SESSION_SKIPPED+=("${SKIPPED_PACKAGES[@]}")
+    SESSION_TOTAL_INSTALLED=$((SESSION_TOTAL_INSTALLED + TOTAL_INSTALLED))
+    SESSION_TOTAL_FAILED=$((SESSION_TOTAL_FAILED + TOTAL_FAILED))
+    SESSION_TOTAL_SKIPPED=$((SESSION_TOTAL_SKIPPED + TOTAL_SKIPPED))
+}
+
+# Show (and with "log", also save) the whole session's results.
+show_session_summary() {
+    reset_tracking    # folds the last category into the session totals
+    INSTALLED_PACKAGES=("${SESSION_INSTALLED[@]}")
+    FAILED_PACKAGES=("${SESSION_FAILED[@]}")
+    SKIPPED_PACKAGES=("${SESSION_SKIPPED[@]}")
+    TOTAL_INSTALLED=$SESSION_TOTAL_INSTALLED
+    TOTAL_FAILED=$SESSION_TOTAL_FAILED
+    TOTAL_SKIPPED=$SESSION_TOTAL_SKIPPED
+    display_summary
+    [ "${1:-}" = log ] && save_log
+    clear_tracking    # don't fold the session copy back in a second time
+}
+
+# For actions that print instructions/results and then return to the menu
+# (which clears the screen) without a prompt of their own.
+pause_menu() {
+    [ -t 0 ] && read -r -p "$(printf "${DIM}${SUBTEXT}  Press [Enter] to return to the menu…${NC}")" _
+    return 0
+}
+
 reset_tracking() {
+    flush_tracking
+    clear_tracking
+}
+
+clear_tracking() {
     INSTALLED_PACKAGES=()
     FAILED_PACKAGES=()
     SKIPPED_PACKAGES=()
@@ -3965,13 +4009,12 @@ main() {
         read -r choice
         case "$choice" in
             0)
-                display_summary
-                save_log
+                show_session_summary log
                 log INFO "Exiting..."
                 exit 0
                 ;;
             S|s)
-                display_summary
+                show_session_summary
                 read -p "$(printf "${DIM}${SUBTEXT}  Press [Enter] to continue…${NC}")" _
                 ;;
             1)
@@ -4092,9 +4135,9 @@ main() {
                 read -r drv_choice
                 case "$drv_choice" in
                     0) continue ;;
-                    1) reset_tracking; install_nvidia_driver; display_summary ;;
-                    2) reset_tracking; install_terra_repo; display_summary ;;
-                    3) reset_tracking; install_displaylink_driver; display_summary ;;
+                    1) reset_tracking; install_nvidia_driver; display_summary; pause_menu ;;
+                    2) reset_tracking; install_terra_repo; display_summary; pause_menu ;;
+                    3) reset_tracking; install_displaylink_driver; display_summary; pause_menu ;;
                     *) log ERROR "Invalid choice"; sleep 2 ;;
                 esac
                 ;;
@@ -4103,10 +4146,10 @@ main() {
                 read -r snap_choice
                 case "$snap_choice" in
                     0) continue ;;
-                    1) reset_tracking; install_snapshots_full; display_summary ;;
+                    1) reset_tracking; install_snapshots_full; display_summary; pause_menu ;;
                     2) snapshot_create_now ;;
                     3) snapshot_list ;;
-                    4) snapshot_open_gui ;;
+                    4) snapshot_open_gui; pause_menu ;;
                     *) log ERROR "Invalid choice"; sleep 2 ;;
                 esac
                 ;;
@@ -4115,9 +4158,9 @@ main() {
                 read -r periph_choice
                 case "$periph_choice" in
                     0) continue ;;
-                    1) reset_tracking; install_peripheral_tools; display_summary ;;
+                    1) reset_tracking; install_peripheral_tools; display_summary; pause_menu ;;
                     2) fix_logitech_hires_scroll ;;
-                    3) fix_elgato_wave3_profile ;;
+                    3) fix_elgato_wave3_profile; pause_menu ;;
                     *) log ERROR "Invalid choice"; sleep 2 ;;
                 esac
                 ;;
@@ -4126,8 +4169,8 @@ main() {
                 read -r printer_choice
                 case "$printer_choice" in
                     0) continue ;;
-                    1) reset_tracking; install_printer_support; display_summary ;;
-                    2) install_hp_plugin ;;
+                    1) reset_tracking; install_printer_support; display_summary; pause_menu ;;
+                    2) install_hp_plugin; pause_menu ;;
                     *) log ERROR "Invalid choice"; sleep 2 ;;
                 esac
                 ;;
@@ -4145,9 +4188,11 @@ main() {
                 auto_category ".NET" install_dotnet
                 auto_category "General Dev Tools" install_dev_tools
                 auto_category "AI Tools" install_ai_tools
+                pause_menu
                 ;;
             B|b)
                 auto_category "Creative Suite" install_creative_full
+                pause_menu
                 ;;
             C|c)
                 auto_category "Creative Suite" install_creative_full
@@ -4177,6 +4222,7 @@ main() {
                 auto_category "Desktop Apps" install_desktop_apps
                 auto_category "Browsers" install_browsers
                 auto_category "Communication" install_communication
+                pause_menu
                 ;;
             *) log ERROR "Invalid choice"; sleep 2 ;;
         esac

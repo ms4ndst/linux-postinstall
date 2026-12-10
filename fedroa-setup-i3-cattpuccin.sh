@@ -640,6 +640,12 @@ client.unfocused        #313244  #1e1e2e  #6c7086  #313244   #313244
 client.focused_inactive #45475a  #1e1e2e  #a6adc8  #45475a   #45475a
 client.urgent           #f38ba8  #1e1e2e  #f38ba8  #f38ba8   #f38ba8
 
+# The active Desktop Theme's border colors (and, for the gh0stzk themes, the
+# gaps reserved for their floating bar). polybar-theme.sh copies the chosen
+# theme over this file and runs `i3-msg reload`; included AFTER the defaults
+# above so it overrides them.
+include ~/.config/i3/current-borders.conf
+
 floating_modifier $mod
 
 # --- window rules ---
@@ -1536,8 +1542,8 @@ format-background = ${colors.red}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 label-charging = "  󰂄 %percentage%% "
 label-discharging = "  󰁹 %percentage%% "
 label-full = "  󰁹 Full "
@@ -1983,8 +1989,8 @@ label-foreground = ${colors.text}
 ; color at all.
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 low-at = 15
 label-charging = "%percentage%%"
 label-discharging = "%percentage%%"
@@ -2230,8 +2236,8 @@ label-foreground = ${colors.text}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 low-at = 15
 label-charging = "%percentage%%"
 label-discharging = "%percentage%%"
@@ -2526,8 +2532,8 @@ label-foreground = ${colors.red}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 label-charging = "  %percentage%% "
 label-discharging = " 󰁹 %percentage%% "
 label-full = " 󰁹 Full "
@@ -2822,8 +2828,8 @@ label-foreground = ${colors.red}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-background = ${colors.surface0}
 format-charging-prefix = " "
 format-charging-prefix-foreground = ${colors.yellow}
@@ -3073,8 +3079,8 @@ label-foreground = ${colors.text}
 ; matching the near-monochrome restraint the source's own bar shows.
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 low-at = 15
 label-charging = "%percentage%%"
 label-discharging = "%percentage%%"
@@ -3367,8 +3373,8 @@ label-foreground = ${colors.red-dark}
 
 [module/battery-icon]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-background = ${colors.yellow}
 format-discharging-background = ${colors.yellow}
 format-full-background = ${colors.yellow}
@@ -3381,8 +3387,8 @@ label-full-foreground = ${colors.base}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-background = ${colors.surface0}
 format-discharging-background = ${colors.surface0}
 format-full-background = ${colors.surface0}
@@ -3627,8 +3633,8 @@ label-foreground = ${colors.text}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 low-at = 15
 label-charging = "%percentage%%"
 label-discharging = "%percentage%%"
@@ -3890,8 +3896,8 @@ label-foreground = ${colors.red}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-prefix = " "
 format-charging-prefix-foreground = ${colors.yellow}
 format-discharging-prefix = " "
@@ -4121,8 +4127,8 @@ label-foreground = ${colors.red}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-prefix = "BAT "
 format-charging-prefix-font = 1
 format-charging-prefix-foreground = ${colors.yellow}
@@ -4571,8 +4577,8 @@ label-foreground = ${colors.red}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-background = ${colors.surface0}
 format-charging-prefix = " "
 format-charging-prefix-foreground = ${colors.yellow}
@@ -4796,8 +4802,8 @@ format = <label>
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-prefix = " "
 format-discharging-prefix = " "
 format-full-prefix = " "
@@ -5036,8 +5042,8 @@ label-foreground = ${colors.pink}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-prefix = " "
 format-charging-prefix-foreground = ${colors.pink}
 format-discharging-prefix = " "
@@ -5285,8 +5291,8 @@ label-foreground = ${colors.red}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-prefix = " "
 format-charging-prefix-foreground = ${colors.yellow}
 format-discharging-prefix = " "
@@ -5531,8 +5537,8 @@ label-foreground = ${colors.red}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-prefix = " "
 format-charging-prefix-foreground = ${colors.yellow}
 format-discharging-prefix = " "
@@ -5768,8 +5774,8 @@ label-foreground = ${colors.red-light}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-prefix = " "
 format-charging-prefix-foreground = ${colors.yellow}
 format-discharging-prefix = " "
@@ -6018,8 +6024,8 @@ label-foreground = ${colors.red}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 low-at = 15
 label-charging = "%percentage%%"
 label-discharging = "%percentage%%"
@@ -6277,8 +6283,8 @@ label-foreground = ${colors.pink}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-prefix = " "
 format-discharging-prefix = " "
 format-full-prefix = " "
@@ -6508,8 +6514,8 @@ label-foreground = ${colors.red}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-prefix = " "
 format-charging-prefix-foreground = ${colors.yellow}
 format-discharging-prefix = " "
@@ -6744,8 +6750,8 @@ label-foreground = ${colors.red}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-background = ${colors.surface0}
 format-charging-prefix = " "
 format-charging-prefix-foreground = ${colors.yellow}
@@ -7014,8 +7020,8 @@ label-foreground = ${colors.red}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-background = ${colors.surface0}
 format-charging-prefix = " "
 format-charging-prefix-foreground = ${colors.yellow}
@@ -7269,8 +7275,8 @@ label-foreground = ${colors.text}
 ; color at all.
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 low-at = 15
 label-charging = "%percentage%%"
 label-discharging = "%percentage%%"
@@ -7516,8 +7522,8 @@ label-foreground = ${colors.text}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 low-at = 15
 label-charging = "%percentage%%"
 label-discharging = "%percentage%%"
@@ -7798,8 +7804,8 @@ label-foreground = ${colors.red}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 label-charging = "  %percentage%% "
 label-discharging = " 󰁹 %percentage%% "
 label-full = " 󰁹 Full "
@@ -8029,8 +8035,8 @@ label-foreground = ${colors.text}
 ; matching the near-monochrome restraint the source's own bar shows.
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 low-at = 15
 label-charging = "%percentage%%"
 label-discharging = "%percentage%%"
@@ -8323,8 +8329,8 @@ label-foreground = ${colors.red-dark}
 
 [module/battery-icon]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-background = ${colors.yellow}
 format-discharging-background = ${colors.yellow}
 format-full-background = ${colors.yellow}
@@ -8337,8 +8343,8 @@ label-full-foreground = ${colors.base}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-background = ${colors.surface0}
 format-discharging-background = ${colors.surface0}
 format-full-background = ${colors.surface0}
@@ -8635,8 +8641,8 @@ format-background = ${colors.red}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 label-charging = "  󰂄 %percentage%% "
 label-discharging = "  󰁹 %percentage%% "
 label-full = "  󰁹 Full "
@@ -8864,8 +8870,8 @@ label-foreground = ${colors.text}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 low-at = 15
 label-charging = "%percentage%%"
 label-discharging = "%percentage%%"
@@ -9111,8 +9117,8 @@ label-foreground = ${colors.red}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-prefix = " "
 format-charging-prefix-foreground = ${colors.yellow}
 format-discharging-prefix = " "
@@ -9342,8 +9348,8 @@ label-foreground = ${colors.red}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-prefix = "BAT "
 format-charging-prefix-font = 1
 format-charging-prefix-foreground = ${colors.yellow}
@@ -9591,8 +9597,8 @@ label-foreground = ${colors.red}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-background = ${colors.surface0}
 format-charging-prefix = " "
 format-charging-prefix-foreground = ${colors.yellow}
@@ -9824,8 +9830,8 @@ format = <label>
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-prefix = " "
 format-discharging-prefix = " "
 format-full-prefix = " "
@@ -10064,8 +10070,8 @@ label-foreground = ${colors.pink}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-prefix = " "
 format-charging-prefix-foreground = ${colors.pink}
 format-discharging-prefix = " "
@@ -10298,8 +10304,8 @@ label-foreground = ${colors.red}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-prefix = " "
 format-charging-prefix-foreground = ${colors.yellow}
 format-discharging-prefix = " "
@@ -10544,8 +10550,8 @@ label-foreground = ${colors.red}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-prefix = " "
 format-charging-prefix-foreground = ${colors.yellow}
 format-discharging-prefix = " "
@@ -10781,8 +10787,8 @@ label-foreground = ${colors.red-light}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-prefix = " "
 format-charging-prefix-foreground = ${colors.yellow}
 format-discharging-prefix = " "
@@ -11031,8 +11037,8 @@ label-foreground = ${colors.red}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 low-at = 15
 label-charging = "%percentage%%"
 label-discharging = "%percentage%%"
@@ -11290,8 +11296,8 @@ label-foreground = ${colors.pink}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-prefix = " "
 format-discharging-prefix = " "
 format-full-prefix = " "
@@ -11521,8 +11527,8 @@ label-foreground = ${colors.red}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-prefix = " "
 format-charging-prefix-foreground = ${colors.yellow}
 format-discharging-prefix = " "
@@ -11757,8 +11763,8 @@ label-foreground = ${colors.red}
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 format-charging-background = ${colors.surface0}
 format-charging-prefix = " "
 format-charging-prefix-foreground = ${colors.yellow}
@@ -12034,8 +12040,8 @@ label-foreground = ${colors.red}
 ; battery glyph, not a red/green/pink-coded one.
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 label-charging = "%percentage%%"
 label-discharging = "%percentage%%"
 label-full = "Full"
@@ -12325,8 +12331,8 @@ label-foreground = ${colors.red}
 ; battery glyph, not a red/green/pink-coded one.
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 label-charging = "%percentage%%"
 label-discharging = "%percentage%%"
 label-full = "Full"
@@ -13137,6 +13143,10 @@ def floating_safe_as_timet(ical_time):
 STATE_FILE = os.path.expanduser("~/.cache/calendar-reminder-notified.json")
 POLL_INTERVAL = 30  # seconds between polls
 LOOKBACK = 120  # seconds - catches alarms that became due since the last poll, with margin
+# An alarm older than LOOKBACK (it came due while the machine was suspended, or
+# before login) still fires as a catch-up if its event hasn't ended yet -
+# otherwise a 09:15 reminder for a 09:30 meeting is lost after a 09:00-09:25
+# suspend. Bounded by QUERY_LOOKBACK below; `notified` keeps it to one shot.
 INSTANCE_WINDOW = 14 * 24 * 3600  # how far ahead to expand recurring instances (14 days)
 # How far back generate_instances_sync's own query range has to start -
 # separate from LOOKBACK (which only gates which alarms count as "due" once
@@ -13199,6 +13209,7 @@ def find_due(sources, now):
         start_ts = floating_safe_as_timet(instance_start)
         if start_ts is None:
             return True
+        end_ts = floating_safe_as_timet(instance_end) or start_ts
         uid = icalcomp.get_uid()
         idx = 0
         va = icalcomp.get_first_component(ICalGLib.ComponentKind.VALARM_COMPONENT)
@@ -13209,7 +13220,7 @@ def find_due(sources, now):
                 dur = trig.get_duration()
                 if dur:
                     notify_at = start_ts + dur.as_int()
-                    if now - LOOKBACK <= notify_at <= now:
+                    if notify_at <= now and (now - notify_at <= LOOKBACK or end_ts > now):
                         key = f"{uid}:{int(start_ts)}:{idx}"
                         summary_prop = icalcomp.get_first_property(ICalGLib.PropertyKind.SUMMARY_PROPERTY)
                         location_prop = icalcomp.get_first_property(ICalGLib.PropertyKind.LOCATION_PROPERTY)
@@ -27255,8 +27266,8 @@ label-padding = 1
 
 [module/battery]
 type = internal/battery
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 full-at = 98
 
 format-charging-background = ${colors.bg1}
@@ -27549,8 +27560,8 @@ type = internal/battery
 format-charging-background = ${colors.widget-bg}
 format-discharging-background = ${colors.widget-bg}
 format-full-background = ${colors.widget-bg}
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 full-at = 98
 
 format-charging-padding = 1
@@ -27836,8 +27847,8 @@ type = internal/battery
 format-charging-background = ${colors.widget-bg}
 format-discharging-background = ${colors.widget-bg}
 format-full-background = ${colors.widget-bg}
-battery = BAT0
-adapter = AC
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC}
 full-at = 98
 
 format-charging-padding = 1
@@ -28705,8 +28716,8 @@ toggle-off-foreground   = ${color.red}
 [module/battery]
 ;https://github.com/jaagr/polybar/wiki/Module:-battery
 type = internal/battery
-battery = BAT0
-adapter = AC0
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC0}
 full-at = 100
 
 format-charging = <animation-charging><label-charging>
@@ -29497,8 +29508,8 @@ toggle-off-foreground   = ${color.alt-fg}
 [module/battery]
 ;https://github.com/jaagr/polybar/wiki/Module:-battery
 type = internal/battery
-battery = BAT0
-adapter = AC0
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC0}
 full-at = 100
 
 format-charging = <animation-charging><label-charging>
@@ -30383,8 +30394,8 @@ toggle-off-foreground   = ${color.red}
 [module/battery]
 ;https://github.com/jaagr/polybar/wiki/Module:-battery
 type = internal/battery
-battery = BAT0
-adapter = AC0
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC0}
 full-at = 100
 
 format-charging = <animation-charging><label-charging>
@@ -32207,8 +32218,8 @@ toggle-off-foreground   = ${color.red}
 [module/battery]
 ;https://github.com/jaagr/polybar/wiki/Module:-battery
 type = internal/battery
-battery = BAT0
-adapter = AC0
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC0}
 full-at = 100
 
 format-charging = <animation-charging><label-charging>
@@ -32996,8 +33007,8 @@ toggle-off-foreground   = ${color.alt-fg}
 [module/battery]
 ;https://github.com/jaagr/polybar/wiki/Module:-battery
 type = internal/battery
-battery = BAT0
-adapter = AC0
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC0}
 full-at = 100
 
 format-charging = <animation-charging><label-charging>
@@ -33813,8 +33824,8 @@ toggle-off-foreground   = ${color.alt-fg}
 [module/battery]
 ;https://github.com/jaagr/polybar/wiki/Module:-battery
 type = internal/battery
-battery = BAT0
-adapter = AC0
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC0}
 full-at = 100
 
 format-charging = <animation-charging><label-charging>
@@ -35587,8 +35598,8 @@ toggle-off-foreground   = ${color.red}
 [module/battery]
 ;https://github.com/jaagr/polybar/wiki/Module:-battery
 type = internal/battery
-battery = BAT0
-adapter = AC0
+battery = ${env:LBATTERY:BAT0}
+adapter = ${env:LADAPTER:AC0}
 full-at = 100
 
 format-charging = <animation-charging><label-charging>

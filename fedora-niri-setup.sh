@@ -1590,6 +1590,14 @@ if [ -x "$HOME/.local/bin/kbd-backlight-fx.sh" ]; then
 fi
 
 pkill -x swayidle 2>/dev/null
+# Caffeine on (caffeine-toggle.sh's live systemd-inhibit PID): leave swayidle
+# stopped. This script re-runs on every compositor reload (theme/cursor switch,
+# Mod+Shift+c) and from the timeout settings, which used to silently undo
+# Caffeine. Toggling Caffeine off re-runs this script with the PID file gone.
+__caf="${XDG_RUNTIME_DIR:-/tmp}/caffeine.pid"
+if [ -f "$__caf" ] && kill -0 "$(cat "$__caf" 2>/dev/null)" 2>/dev/null; then
+  exit 0
+fi
 for _ in 1 2 3 4 5; do pgrep -x swayidle >/dev/null 2>&1 || break; sleep 0.1; done
 
 # -w makes swayidle wait for EVERY command, and its event loop is stuck while
@@ -1958,7 +1966,7 @@ APPID_RE="${1:-}"; shift || true
 # the same desktop instead of scattering one-per-workspace. Keep this in sync
 # with the *-toggle.sh callers (cliamp, ai-window, mistral-vibe, claude-desktop,
 # yazi, linear).
-SCRATCH_FAMILY='^(Cliamp|AIVibe|MistralVibe|com\.anthropic\.Claude|claude|Yazi|vivaldi-bgdbmehlmdmddlgneophbcddadgknlpm-Default)$'
+SCRATCH_FAMILY='^(Cliamp|AIVibe|MistralVibe|com\.anthropic\.Claude|claude|Yazi|crx_bgdbmehlmdmddlgneophbcddadgknlpm|vivaldi-bgdbmehlmdmddlgneophbcddadgknlpm-Default)$'
 
 # Debounce. A flaky AI/Copilot key (and some keyboards) emits a single press as
 # two events a few ms apart; unguarded, the second invocation races the first
@@ -2079,6 +2087,25 @@ cat > "$BIN/claude-desktop-toggle.sh" <<'RICE_EOF'
 # or Mod+Shift+F23), so an in-progress conversation isn't lost by tucking the
 # window away. Matches the native-Wayland app-id and the XWayland class.
 exec ~/.local/bin/niri-scratch.sh '^(com\.anthropic\.Claude|claude)$' claude-desktop-unofficial
+RICE_EOF
+cat > "$BIN/linear-toggle.sh" <<'RICE_EOF'
+#!/usr/bin/env bash
+# Summon/stash the Linear web app (a Vivaldi PWA) via the niri scratchpad
+# emulation, so an in-progress view isn't lost by tucking the window away.
+# Matches both app-ids the PWA can get: vivaldi-<crx>-Default (native Wayland)
+# and crx_<crx> (X11); the window-rule in config.kdl opens it floating.
+# Needs Vivaldi with Linear installed as an app (linear.app > Install); without
+# Vivaldi it just opens linear.app in the default browser.
+LINEAR_CRX=bgdbmehlmdmddlgneophbcddadgknlpm
+VIVALDI=""
+for b in vivaldi-stable vivaldi /opt/vivaldi/vivaldi; do
+  command -v "$b" >/dev/null 2>&1 && { VIVALDI="$b"; break; }
+done
+if [ -z "$VIVALDI" ]; then
+  exec xdg-open "https://linear.app/"
+fi
+exec ~/.local/bin/niri-scratch.sh "^(crx_$LINEAR_CRX|vivaldi-$LINEAR_CRX-Default)\$" \
+  "$VIVALDI" --profile-directory=Default --app-id="$LINEAR_CRX"
 RICE_EOF
 cat > "$BIN/mistral-vibe-toggle.sh" <<'RICE_EOF'
 #!/usr/bin/env bash
@@ -4622,37 +4649,37 @@ class CloudflareTest(Test):
                 return
             time.sleep(0.3)
 
-    def loaded_pinger(self, out):
+    def loaded_pinger(self, out, stop):
         try:
             c = self.conn()
-            while not self.stop.is_set():
+            while not stop.is_set():
                 try:
                     out.append(self.rtt(c))
                 except (OSError, http.client.HTTPException):
                     c.close()
                     c = self.conn()
-                self.stop.wait(0.35)
+                stop.wait(0.35)
             c.close()
         except (OSError, http.client.HTTPException):
             pass
 
-    def dl_worker(self, i):
-        while not self.stop.is_set():
+    def dl_worker(self, i, stop, counters):
+        while not stop.is_set():
             try:
                 c = self.conn()
-                while not self.stop.is_set() and self.take_budget(DL_REQ):
+                while not stop.is_set() and self.take_budget(DL_REQ):
                     c.request("GET", "/__down?bytes=%d" % DL_REQ, headers={"User-Agent": UA})
                     r = c.getresponse()
                     if r.status == 429:
                         self.limited = True
-                        self.stop.set()
+                        stop.set()
                         break
-                    while not self.stop.is_set():
+                    while not stop.is_set():
                         b = r.read(CHUNK)
                         if not b:
                             break
-                        self.counters[i] += len(b)
-                    if self.stop.is_set():
+                        counters[i] += len(b)
+                    if stop.is_set():
                         break
                 else:
                     c.close()
@@ -4661,28 +4688,28 @@ class CloudflareTest(Test):
             except (OSError, http.client.HTTPException):
                 time.sleep(0.2)
 
-    def ul_worker(self, i):
+    def ul_worker(self, i, stop, counters):
         block = b"\0" * CHUNK
-        while not self.stop.is_set():
+        while not stop.is_set():
             try:
                 c = self.conn()
-                while not self.stop.is_set() and self.take_budget(UL_REQ):
+                while not stop.is_set() and self.take_budget(UL_REQ):
                     c.putrequest("POST", "/__up")
                     c.putheader("User-Agent", UA)
                     c.putheader("Content-Type", "application/octet-stream")
                     c.putheader("Content-Length", str(UL_REQ))
                     c.endheaders()
                     sent = 0
-                    while sent < UL_REQ and not self.stop.is_set():
+                    while sent < UL_REQ and not stop.is_set():
                         n = min(CHUNK, UL_REQ - sent)
                         c.send(block[:n])
                         sent += n
-                        self.counters[i] += n
-                    if self.stop.is_set():
+                        counters[i] += n
+                    if stop.is_set():
                         break
                     if c.getresponse().status == 429:
                         self.limited = True
-                        self.stop.set()
+                        stop.set()
                         break
                 else:
                     c.close()
@@ -4693,14 +4720,19 @@ class CloudflareTest(Test):
 
     def transfer(self, kind):
         self.phase = kind
-        self.counters = [0] * STREAMS
+        # A fresh stop Event + counters per phase, handed to that phase's
+        # workers: a download worker still blocked in r.read() when the upload
+        # phase starts then sees its OWN (still set) stop and exits, instead of
+        # a cleared shared one, and can't add bytes to the upload counters.
+        stop = self.stop = threading.Event()
+        counters = self.counters = [0] * STREAMS
         self.budget_left = DL_BUDGET if kind == "download" else UL_BUDGET
-        self.stop.clear()
         self.live = 0.0
         loaded = []
         worker = self.dl_worker if kind == "download" else self.ul_worker
-        threads = [threading.Thread(target=worker, args=(i,), daemon=True) for i in range(STREAMS)]
-        pinger = threading.Thread(target=self.loaded_pinger, args=(loaded,), daemon=True)
+        threads = [threading.Thread(target=worker, args=(i, stop, counters), daemon=True)
+                   for i in range(STREAMS)]
+        pinger = threading.Thread(target=self.loaded_pinger, args=(loaded, stop), daemon=True)
         t0 = time.perf_counter()
         for t in threads:
             t.start()
@@ -4710,7 +4742,7 @@ class CloudflareTest(Test):
         last_b, last_t = 0, 0.0
         while True:
             now = time.perf_counter() - t0
-            total = sum(self.counters)
+            total = sum(counters)
             if total > last_b:
                 last_b, last_t = total, now
             window.append((now, total))
@@ -4731,8 +4763,8 @@ class CloudflareTest(Test):
             if now >= PHASE_SECS or done or self.cancel.is_set():
                 break
             time.sleep(0.1)
-        self.stop.set()
-        total = sum(self.counters)
+        stop.set()
+        total = sum(counters)
         end_t = last_t if last_t else time.perf_counter() - t0
         if base_b is None or end_t <= base_t or total <= base_b:
             result = None
@@ -5108,9 +5140,17 @@ ROFI_THEME="$HOME/.config/rofi/current.rasi"
 
 [ -r "$CONF" ] || { notify-send "Window opacity" "niri config not found" 2>/dev/null; exit 1; }
 
+# Only the catch-all window-rule's opacity is ours - the one in the block that
+# holds `clip-to-geometry true`. Other rules (e.g. the Chromium/VSCode
+# `opacity 1.0` one) must be left alone.
+catchall_opacity() {
+  awk '/^[[:space:]]*clip-to-geometry true/ {r=1; next}
+       r && /^[[:space:]]*opacity[[:space:]]+[0-9.]+/ {print $2; exit}
+       r && /^[[:space:]]*}/ {exit}' "$CONF"
+}
+
 # Current opacity (default 1.00 if no line yet) -> percent for the prompt hint.
-cur_dec=$(grep -oE '^[[:space:]]*opacity[[:space:]]+[0-9.]+' "$CONF" \
-            | grep -oE '[0-9.]+' | head -n1)
+cur_dec=$(catchall_opacity)
 [ -z "$cur_dec" ] && cur_dec=1.0
 cur_pct=$(awk "BEGIN{printf \"%d\", ($cur_dec*100)+0.5}")
 
@@ -5147,12 +5187,14 @@ dec=$(awk "BEGIN{printf \"%.2f\", $pct/100}")
 # in /tmp would fail looking for /tmp/themes/current.kdl. A leading dot keeps the
 # temp out of niri's way (it only loads config.kdl + its includes).
 tmp=$(mktemp "$(dirname "$CONF")/.set-opacity.XXXXXX") || exit 1
-if grep -qE '^[[:space:]]*opacity[[:space:]]+[0-9.]+' "$CONF"; then
-  sed -E 's|^([[:space:]]*)opacity[[:space:]]+[0-9.]+.*|\1opacity '"$dec"'|' "$CONF" > "$tmp"
-else
-  # No opacity line yet: add one inside the catch-all rule, after clip-to-geometry.
-  sed 's|^\([[:space:]]*\)clip-to-geometry true|&\n\1opacity '"$dec"'|' "$CONF" > "$tmp"
-fi
+# Rewrite the catch-all rule's opacity line, or add one at the end of that rule
+# if it has none yet.
+awk -v dec="$dec" '
+  /^[[:space:]]*clip-to-geometry true/ {
+    r=1; ind=$0; sub(/[^[:space:]].*/, "", ind); print; next }
+  r && /^[[:space:]]*opacity[[:space:]]+[0-9.]+/ { print ind "opacity " dec; r=0; next }
+  r && /^[[:space:]]*}/ { print ind "opacity " dec; r=0 }
+  { print }' "$CONF" > "$tmp"
 
 if niri validate --config "$tmp" >/dev/null 2>&1; then
   cat "$tmp" > "$CONF"   # in-place rewrite (cp is aliased to cp -i); niri hot-reloads
@@ -5252,8 +5294,17 @@ if [ "$MODE" = "revert" ]; then
   exit 0
 fi
 
+# True if a gresource bundle already carries our appended override CSS.
+has_marker() {
+  gresource list "$1" 2>/dev/null | grep '\.css$' | while IFS= read -r r; do
+    gresource extract "$1" "$r" 2>/dev/null
+  done | grep -q "$MARKER"
+}
+
 # ---------------------------------------------------------------- refresh-base
 if [ "$MODE" = "refresh" ]; then
+  has_marker "$GRESOURCE" \
+    && die "the installed bundle is rice-themed, not stock - run --revert (or reinstall gnome-shell) first"
   sudo install -m644 "$GRESOURCE" "$PRISTINE" || die "could not snapshot pristine"
   echo "Snapshotted the current GDM bundle as pristine ($PRISTINE)."
   echo "Now run 'gdm-theme-sync.sh' to re-apply the rice theme on top."
@@ -5333,6 +5384,15 @@ EXTRACT="$TMP/theme"; mkdir -p "$EXTRACT"
 
 SRC="$GRESOURCE"
 [ -f "$PRISTINE" ] && SRC="$PRISTINE"
+# A gnome-shell update replaces the installed bundle with the NEW stock one but
+# leaves our pristine snapshot on the old version. An installed bundle that
+# differs from the snapshot and lacks our marker is exactly that: build from it,
+# and re-snapshot it as pristine in the install step below.
+REBASE=0
+if [ -f "$PRISTINE" ] && ! cmp -s "$GRESOURCE" "$PRISTINE" && ! has_marker "$GRESOURCE"; then
+  echo "The stock GDM bundle changed since the pristine snapshot (gnome-shell update?) - using it as the new base."
+  SRC="$GRESOURCE"; REBASE=1
+fi
 while IFS= read -r res; do
   rel="${res#$PREFIX/}"
   out="$EXTRACT/$rel"
@@ -5444,14 +5504,15 @@ fi
 echo "Installing (needs root for $GRESOURCE + dconf)..."
 sudo sh -c '
   set -e
-  GRES="$1"; PRIS="$2"; BAK="$3"; NEW="$4"; DCF="$5"; DCC="$6"
-  [ -f "$PRIS" ] || cp "$GRES" "$PRIS"          # pristine snapshot, first run only
+  GRES="$1"; PRIS="$2"; BAK="$3"; NEW="$4"; DCF="$5"; DCC="$6"; REB="$7"
+  # pristine snapshot: first run, or the stock bundle was updated (REBASE)
+  if [ ! -f "$PRIS" ] || [ "$REB" = 1 ]; then cp "$GRES" "$PRIS"; fi
   cp "$GRES" "$BAK"                              # rolling backup
   install -m644 "$NEW" "$GRES"                   # install themed gresource
   mkdir -p "$(dirname "$DCF")"
   printf "%s\n" "$DCC" > "$DCF"                  # font/accent/scheme for gdm user
   command -v dconf >/dev/null 2>&1 && dconf update || true
-' _ "$GRESOURCE" "$PRISTINE" "$BACKUP" "$STAGED" "$DCONF_FILE" "$DCONF_CONTENT" \
+' _ "$GRESOURCE" "$PRISTINE" "$BACKUP" "$STAGED" "$DCONF_FILE" "$DCONF_CONTENT" "$REBASE" \
   || die "install failed"
 
 echo "Done. GDM now matches your rice theme - it shows on your NEXT login."
@@ -5938,6 +5999,10 @@ def floating_safe_as_timet(ical_time):
 STATE_FILE = os.path.expanduser("~/.cache/calendar-reminder-notified.json")
 POLL_INTERVAL = 30  # seconds between polls
 LOOKBACK = 120  # seconds - catches alarms that became due since the last poll, with margin
+# An alarm older than LOOKBACK (it came due while the machine was suspended, or
+# before login) still fires as a catch-up if its event hasn't ended yet -
+# otherwise a 09:15 reminder for a 09:30 meeting is lost after a 09:00-09:25
+# suspend. Bounded by QUERY_LOOKBACK below; `notified` keeps it to one shot.
 INSTANCE_WINDOW = 14 * 24 * 3600  # how far ahead to expand recurring instances (14 days)
 # How far back generate_instances_sync's own query range has to start -
 # separate from LOOKBACK (which only gates which alarms count as "due" once
@@ -6000,6 +6065,7 @@ def find_due(sources, now):
         start_ts = floating_safe_as_timet(instance_start)
         if start_ts is None:
             return True
+        end_ts = floating_safe_as_timet(instance_end) or start_ts
         uid = icalcomp.get_uid()
         idx = 0
         va = icalcomp.get_first_component(ICalGLib.ComponentKind.VALARM_COMPONENT)
@@ -6010,7 +6076,7 @@ def find_due(sources, now):
                 dur = trig.get_duration()
                 if dur:
                     notify_at = start_ts + dur.as_int()
-                    if now - LOOKBACK <= notify_at <= now:
+                    if notify_at <= now and (now - notify_at <= LOOKBACK or end_ts > now):
                         key = f"{uid}:{int(start_ts)}:{idx}"
                         summary_prop = icalcomp.get_first_property(ICalGLib.PropertyKind.SUMMARY_PROPERTY)
                         location_prop = icalcomp.get_first_property(ICalGLib.PropertyKind.LOCATION_PROPERTY)
@@ -6076,8 +6142,11 @@ if [ "$CLEAN_THEMES" = "1" ]; then
   log "Cleaning out existing desktop themes..."
   rm -rf "$CONF/waybar/themes" "$CONF/rofi/themes" "$CONF/kitty/themes" \
          "$CONF/dunst/themes" "$CONF/starship/themes" "$CONF/sway/themes" \
-         "$CONF/niri/themes" "$CONF/polybar/themes"
+         "$CONF/polybar/themes"
+  # Keep themes/current.kdl: config.kdl includes it unconditionally, so if the
+  # HANCORE clone below fails, deleting it would leave niri with a config error.
   mkdir -p "$CONF/niri/themes"
+  find "$CONF/niri/themes" -mindepth 1 ! -name current.kdl -exec rm -rf {} + 2>/dev/null || true
   rm -f "$CONF/rofi/current.rasi" "$CONF/rofi/current-powermenu.rasi" \
          "$CONF/kitty/current.conf" "$CONF/dunst/dunstrc" \
          "$CONF/starship.toml" "$CONF/waybar/current-theme-name"
@@ -7605,11 +7674,13 @@ THEME_CSS_SUBS = {
 # Hyprland-socket2 dependency, takes the pill's two hardcoded text
 # colors from the theme's palette).
 WINDOW_PILL_TEMPLATE = r"""#!/usr/bin/env python3
-# Sway port of HANCORE's bundled window_pill.py (was: hyprctl activewindow +
-# Hyprland socket2). Polls swaymsg -t get_tree twice a second; the pill's two
-# text colors come from this theme's palette.
+# Sway/niri port of HANCORE's bundled window_pill.py (was: hyprctl
+# activewindow + Hyprland socket2). Polls the compositor twice a second -
+# niri msg when NIRI_SOCKET is set (the niri rice shares this generator),
+# swaymsg otherwise; the pill's two text colors come from this theme's palette.
 import html
 import json
+import os
 import re
 import subprocess
 import time
@@ -7630,15 +7701,41 @@ def focused_node(tree):
     return None
 
 
-def print_status():
-    try:
-        tree = json.loads(subprocess.check_output(
-            ["swaymsg", "-t", "get_tree"], text=True,
-            stderr=subprocess.DEVNULL))
-    except Exception:
-        tree = {}
+NIRI = bool(os.environ.get("NIRI_SOCKET"))
 
-    node = focused_node(tree)
+
+def query(args):
+    try:
+        return json.loads(subprocess.check_output(
+            args, text=True, stderr=subprocess.DEVNULL))
+    except Exception:
+        return None
+
+
+def focused_window():
+    # The focused window as a sway-tree-like node (app_id/name), or None.
+    if NIRI:
+        win = query(["niri", "msg", "-j", "focused-window"])
+        if not win:
+            return None
+        return {"app_id": win.get("app_id"), "name": win.get("title") or ""}
+    return focused_node(query(["swaymsg", "-t", "get_tree"]) or {})
+
+
+def focused_workspace_name():
+    if NIRI:
+        for ws in query(["niri", "msg", "-j", "workspaces"]) or []:
+            if ws.get("is_focused"):
+                return ws.get("name") or str(ws.get("idx", "?"))
+        return None
+    for ws in query(["swaymsg", "-t", "get_workspaces"]) or []:
+        if ws.get("focused"):
+            return ws.get("name", "?")
+    return None
+
+
+def print_status():
+    node = focused_window()
     if node is not None and (node.get("app_id") or node.get("window_properties", {}).get("class")):
         top_line = node.get("app_id") or node.get("window_properties", {}).get("class")
         title = node.get("name", "") or ""
@@ -7652,15 +7749,9 @@ def print_status():
     else:
         top_line = "Desktop"
         bottom_line = "\u00A0"
-        try:
-            workspaces = json.loads(subprocess.check_output(
-                ["swaymsg", "-t", "get_workspaces"], text=True,
-                stderr=subprocess.DEVNULL))
-            for ws in workspaces:
-                if ws.get("focused"):
-                    top_line = "Workspace %s" % ws.get("name", "?")
-        except Exception:
-            pass
+        ws_name = focused_workspace_name()
+        if ws_name is not None:
+            top_line = "Workspace %s" % ws_name
 
     top_line = html.escape(top_line or "")
     bottom_line = html.escape(bottom_line)
@@ -7868,9 +7959,17 @@ def main():
             failed.append(name)
             print("theme %s: FAILED (%s)" % (name, e))
 
-    # seed the first theme as active everywhere the switcher looks
+    # seed the active theme everywhere the switcher looks: keep the user's
+    # current pick across a re-run (current-theme-name, if that theme was
+    # installed again), else the first theme
     if ok:
         name = ok[0]
+        try:
+            prev = (CONF / "waybar" / "current-theme-name").read_text().strip()
+        except OSError:
+            prev = ""
+        if prev in ok:
+            name = prev
         t = CONF / "waybar" / "themes" / name
         shutil.copy2(t / "config.jsonc", CONF / "waybar" / "config.jsonc")
         shutil.copy2(t / "style.css", CONF / "waybar" / "style.css")
@@ -7913,7 +8012,8 @@ HANCOREGEN_EOF
   # (a) Rewrite the generated waybar configs' Sway module names to niri's. The
   # HANCORE generator emits sway/workspaces|window|language (it targets the Sway
   # rice); niri ships its own waybar modules with the same shape. swaymsg in any
-  # custom module becomes `niri msg`. Leftover sway/mode|scratchpad references
+  # custom module becomes `niri msg`; the workspace-scroll actions are mapped to
+  # niri's own focus-workspace-down/up first (`niri msg workspace ...` doesn't exist). Leftover sway/mode|scratchpad references
   # (no niri analog) are simply inert - waybar warns once and skips them.
   if [ -d "$CONF/waybar/themes" ]; then
     while IFS= read -r -d '' cfg; do
@@ -7921,6 +8021,8 @@ HANCOREGEN_EOF
         -e 's#"sway/workspaces"#"niri/workspaces"#g' \
         -e 's#"sway/window"#"niri/window"#g' \
         -e 's#"sway/language"#"niri/language"#g' \
+        -e 's#swaymsg workspace next_on_output#niri msg action focus-workspace-down#g' \
+        -e 's#swaymsg workspace prev_on_output#niri msg action focus-workspace-up#g' \
         -e 's#\bswaymsg\b#niri msg#g' \
         "$cfg"
     done < <(find "$CONF/waybar/themes" -name config.jsonc -print0 2>/dev/null)
@@ -8426,18 +8528,23 @@ fi
 # 9. Base GTK theme + wallpaper seed
 # ----------------------------------------------------------------------------
 # Point GTK at the active rice theme if the generators produced one; otherwise
-# leave the system default. Cosmetic, best-effort.
+# leave the system default. Cosmetic, best-effort. The Rice-* GTK themes are
+# generated in section 9i, so on a first install they don't exist yet here -
+# apply_gtk_theme runs again after 9i.
 mkdir -p "$CONF/gtk-3.0" "$CONF/gtk-4.0" "$CONF/environment.d"
-GTK_THEME_NAME="Rice-$({ cat "$CONF/waybar/current-theme-name" 2>/dev/null || echo v1; } | sed -e 's/-square$//' -e 's/-numbered$//' -e 's/-alt$//')"
-if [ -d "$HOME/.themes/$GTK_THEME_NAME/gtk-3.0" ]; then
-  printf '[Settings]\ngtk-theme-name=%s\ngtk-icon-theme-name=Papirus-Dark\ngtk-cursor-theme-name=%s\n' \
-    "$GTK_THEME_NAME" "$CURSOR_THEME_NAME" > "$CONF/gtk-3.0/settings.ini"
-  printf '[Settings]\ngtk-theme-name=%s\ngtk-icon-theme-name=Papirus-Dark\ngtk-cursor-theme-name=%s\n' \
-    "$GTK_THEME_NAME" "$CURSOR_THEME_NAME" > "$CONF/gtk-4.0/settings.ini"
-  printf 'GTK_THEME=%s\n' "$GTK_THEME_NAME" > "$CONF/environment.d/gtk-theme.conf"
-  gsettings set org.gnome.desktop.interface gtk-theme "$GTK_THEME_NAME" 2>/dev/null || true
-  gsettings set org.gnome.desktop.interface icon-theme "Papirus-Dark" 2>/dev/null || true
-fi
+apply_gtk_theme() {
+  GTK_THEME_NAME="Rice-$({ cat "$CONF/waybar/current-theme-name" 2>/dev/null || echo v1; } | sed -e 's/-square$//' -e 's/-numbered$//' -e 's/-alt$//')"
+  if [ -d "$HOME/.themes/$GTK_THEME_NAME/gtk-3.0" ]; then
+    printf '[Settings]\ngtk-theme-name=%s\ngtk-icon-theme-name=Papirus-Dark\ngtk-cursor-theme-name=%s\n' \
+      "$GTK_THEME_NAME" "$CURSOR_THEME_NAME" > "$CONF/gtk-3.0/settings.ini"
+    printf '[Settings]\ngtk-theme-name=%s\ngtk-icon-theme-name=Papirus-Dark\ngtk-cursor-theme-name=%s\n' \
+      "$GTK_THEME_NAME" "$CURSOR_THEME_NAME" > "$CONF/gtk-4.0/settings.ini"
+    printf 'GTK_THEME=%s\n' "$GTK_THEME_NAME" > "$CONF/environment.d/gtk-theme.conf"
+    gsettings set org.gnome.desktop.interface gtk-theme "$GTK_THEME_NAME" 2>/dev/null || true
+    gsettings set org.gnome.desktop.interface icon-theme "Papirus-Dark" 2>/dev/null || true
+  fi
+}
+apply_gtk_theme
 printf 'XCURSOR_THEME=%s\n' "$CURSOR_THEME_NAME" > "$CONF/environment.d/cursor-theme.conf"
 
 # A solid Catppuccin-base wallpaper so swaybg has something to show on first
@@ -8585,11 +8692,15 @@ if command -v strata >/dev/null 2>&1; then
   log "Strata already installed, skipping."
 else
   log "Installing Strata (GTK4 file manager)..."
-  sudo dnf install -y \
+  sudo dnf install -y --skip-unavailable \
     gtk4 gtksourceview5 poppler-glib bubblewrap gvfs \
     gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugin-libav \
-    ffmpeg-free ffmpegthumbnailer LibRaw \
+    ffmpegthumbnailer LibRaw \
     >/dev/null 2>&1 || warn "Strata runtime deps reported errors - continuing anyway."
+  # ffmpeg: keep an existing one (RPM Fusion's full "ffmpeg" conflicts with
+  # Fedora's ffmpeg-free, and plain "ffmpeg" isn't in Fedora's own repos);
+  # otherwise install Fedora's ffmpeg-free.
+  command -v ffmpeg >/dev/null 2>&1 || sudo dnf install -y ffmpeg-free >/dev/null 2>&1 || true
   __strata_ver="1.0.0"
   case "$(uname -m)" in
     x86_64)  __strata_target="x86_64-unknown-linux-gnu" ;;
@@ -8862,6 +8973,9 @@ else
   warn "GTK/Neovim/VS Code theme generation skipped/failed (run from a repo clone to enable it): python3 sway-build/rice-gen-driver.py \"$REPO_DIR\""
 fi
 rm -rf "$RICEGEN_TMP"
+# Now that the Rice-* GTK themes exist, point GTK at the active one (section 9
+# skipped it on a first install).
+apply_gtk_theme
 
 # ----------------------------------------------------------------------------
 # 10. Done

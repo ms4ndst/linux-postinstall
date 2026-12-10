@@ -68,6 +68,14 @@ if [ -x "$HOME/.local/bin/kbd-backlight-fx.sh" ]; then
 fi
 
 pkill -x swayidle 2>/dev/null
+# Caffeine on (caffeine-toggle.sh's live systemd-inhibit PID): leave swayidle
+# stopped. This script re-runs on every compositor reload (theme/cursor switch,
+# Mod+Shift+c) and from the timeout settings, which used to silently undo
+# Caffeine. Toggling Caffeine off re-runs this script with the PID file gone.
+__caf="${XDG_RUNTIME_DIR:-/tmp}/caffeine.pid"
+if [ -f "$__caf" ] && kill -0 "$(cat "$__caf" 2>/dev/null)" 2>/dev/null; then
+  exit 0
+fi
 for _ in 1 2 3 4 5; do pgrep -x swayidle >/dev/null 2>&1 || break; sleep 0.1; done
 
 # -w makes swayidle wait for EVERY command, and its event loop is stuck while

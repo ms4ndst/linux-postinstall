@@ -83,8 +83,17 @@ if [ "$MODE" = "revert" ]; then
   exit 0
 fi
 
+# True if a gresource bundle already carries our appended override CSS.
+has_marker() {
+  gresource list "$1" 2>/dev/null | grep '\.css$' | while IFS= read -r r; do
+    gresource extract "$1" "$r" 2>/dev/null
+  done | grep -q "$MARKER"
+}
+
 # ---------------------------------------------------------------- refresh-base
 if [ "$MODE" = "refresh" ]; then
+  has_marker "$GRESOURCE" \
+    && die "the installed bundle is rice-themed, not stock - run --revert (or reinstall gnome-shell) first"
   sudo install -m644 "$GRESOURCE" "$PRISTINE" || die "could not snapshot pristine"
   echo "Snapshotted the current GDM bundle as pristine ($PRISTINE)."
   echo "Now run 'gdm-theme-sync.sh' to re-apply the rice theme on top."
@@ -164,6 +173,15 @@ EXTRACT="$TMP/theme"; mkdir -p "$EXTRACT"
 
 SRC="$GRESOURCE"
 [ -f "$PRISTINE" ] && SRC="$PRISTINE"
+# A gnome-shell update replaces the installed bundle with the NEW stock one but
+# leaves our pristine snapshot on the old version. An installed bundle that
+# differs from the snapshot and lacks our marker is exactly that: build from it,
+# and re-snapshot it as pristine in the install step below.
+REBASE=0
+if [ -f "$PRISTINE" ] && ! cmp -s "$GRESOURCE" "$PRISTINE" && ! has_marker "$GRESOURCE"; then
+  echo "The stock GDM bundle changed since the pristine snapshot (gnome-shell update?) - using it as the new base."
+  SRC="$GRESOURCE"; REBASE=1
+fi
 while IFS= read -r res; do
   rel="${res#$PREFIX/}"
   out="$EXTRACT/$rel"
@@ -275,14 +293,15 @@ fi
 echo "Installing (needs root for $GRESOURCE + dconf)..."
 sudo sh -c '
   set -e
-  GRES="$1"; PRIS="$2"; BAK="$3"; NEW="$4"; DCF="$5"; DCC="$6"
-  [ -f "$PRIS" ] || cp "$GRES" "$PRIS"          # pristine snapshot, first run only
+  GRES="$1"; PRIS="$2"; BAK="$3"; NEW="$4"; DCF="$5"; DCC="$6"; REB="$7"
+  # pristine snapshot: first run, or the stock bundle was updated (REBASE)
+  if [ ! -f "$PRIS" ] || [ "$REB" = 1 ]; then cp "$GRES" "$PRIS"; fi
   cp "$GRES" "$BAK"                              # rolling backup
   install -m644 "$NEW" "$GRES"                   # install themed gresource
   mkdir -p "$(dirname "$DCF")"
   printf "%s\n" "$DCC" > "$DCF"                  # font/accent/scheme for gdm user
   command -v dconf >/dev/null 2>&1 && dconf update || true
-' _ "$GRESOURCE" "$PRISTINE" "$BACKUP" "$STAGED" "$DCONF_FILE" "$DCONF_CONTENT" \
+' _ "$GRESOURCE" "$PRISTINE" "$BACKUP" "$STAGED" "$DCONF_FILE" "$DCONF_CONTENT" "$REBASE" \
   || die "install failed"
 
 echo "Done. GDM now matches your rice theme - it shows on your NEXT login."

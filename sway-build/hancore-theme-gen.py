@@ -1509,11 +1509,13 @@ THEME_CSS_SUBS = {
 # Hyprland-socket2 dependency, takes the pill's two hardcoded text
 # colors from the theme's palette).
 WINDOW_PILL_TEMPLATE = r"""#!/usr/bin/env python3
-# Sway port of HANCORE's bundled window_pill.py (was: hyprctl activewindow +
-# Hyprland socket2). Polls swaymsg -t get_tree twice a second; the pill's two
-# text colors come from this theme's palette.
+# Sway/niri port of HANCORE's bundled window_pill.py (was: hyprctl
+# activewindow + Hyprland socket2). Polls the compositor twice a second -
+# niri msg when NIRI_SOCKET is set (the niri rice shares this generator),
+# swaymsg otherwise; the pill's two text colors come from this theme's palette.
 import html
 import json
+import os
 import re
 import subprocess
 import time
@@ -1534,15 +1536,41 @@ def focused_node(tree):
     return None
 
 
-def print_status():
-    try:
-        tree = json.loads(subprocess.check_output(
-            ["swaymsg", "-t", "get_tree"], text=True,
-            stderr=subprocess.DEVNULL))
-    except Exception:
-        tree = {}
+NIRI = bool(os.environ.get("NIRI_SOCKET"))
 
-    node = focused_node(tree)
+
+def query(args):
+    try:
+        return json.loads(subprocess.check_output(
+            args, text=True, stderr=subprocess.DEVNULL))
+    except Exception:
+        return None
+
+
+def focused_window():
+    # The focused window as a sway-tree-like node (app_id/name), or None.
+    if NIRI:
+        win = query(["niri", "msg", "-j", "focused-window"])
+        if not win:
+            return None
+        return {"app_id": win.get("app_id"), "name": win.get("title") or ""}
+    return focused_node(query(["swaymsg", "-t", "get_tree"]) or {})
+
+
+def focused_workspace_name():
+    if NIRI:
+        for ws in query(["niri", "msg", "-j", "workspaces"]) or []:
+            if ws.get("is_focused"):
+                return ws.get("name") or str(ws.get("idx", "?"))
+        return None
+    for ws in query(["swaymsg", "-t", "get_workspaces"]) or []:
+        if ws.get("focused"):
+            return ws.get("name", "?")
+    return None
+
+
+def print_status():
+    node = focused_window()
     if node is not None and (node.get("app_id") or node.get("window_properties", {}).get("class")):
         top_line = node.get("app_id") or node.get("window_properties", {}).get("class")
         title = node.get("name", "") or ""
@@ -1556,15 +1584,9 @@ def print_status():
     else:
         top_line = "Desktop"
         bottom_line = "\u00A0"
-        try:
-            workspaces = json.loads(subprocess.check_output(
-                ["swaymsg", "-t", "get_workspaces"], text=True,
-                stderr=subprocess.DEVNULL))
-            for ws in workspaces:
-                if ws.get("focused"):
-                    top_line = "Workspace %s" % ws.get("name", "?")
-        except Exception:
-            pass
+        ws_name = focused_workspace_name()
+        if ws_name is not None:
+            top_line = "Workspace %s" % ws_name
 
     top_line = html.escape(top_line or "")
     bottom_line = html.escape(bottom_line)
@@ -1772,9 +1794,17 @@ def main():
             failed.append(name)
             print("theme %s: FAILED (%s)" % (name, e))
 
-    # seed the first theme as active everywhere the switcher looks
+    # seed the active theme everywhere the switcher looks: keep the user's
+    # current pick across a re-run (current-theme-name, if that theme was
+    # installed again), else the first theme
     if ok:
         name = ok[0]
+        try:
+            prev = (CONF / "waybar" / "current-theme-name").read_text().strip()
+        except OSError:
+            prev = ""
+        if prev in ok:
+            name = prev
         t = CONF / "waybar" / "themes" / name
         shutil.copy2(t / "config.jsonc", CONF / "waybar" / "config.jsonc")
         shutil.copy2(t / "style.css", CONF / "waybar" / "style.css")

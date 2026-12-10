@@ -252,37 +252,37 @@ class CloudflareTest(Test):
                 return
             time.sleep(0.3)
 
-    def loaded_pinger(self, out):
+    def loaded_pinger(self, out, stop):
         try:
             c = self.conn()
-            while not self.stop.is_set():
+            while not stop.is_set():
                 try:
                     out.append(self.rtt(c))
                 except (OSError, http.client.HTTPException):
                     c.close()
                     c = self.conn()
-                self.stop.wait(0.35)
+                stop.wait(0.35)
             c.close()
         except (OSError, http.client.HTTPException):
             pass
 
-    def dl_worker(self, i):
-        while not self.stop.is_set():
+    def dl_worker(self, i, stop, counters):
+        while not stop.is_set():
             try:
                 c = self.conn()
-                while not self.stop.is_set() and self.take_budget(DL_REQ):
+                while not stop.is_set() and self.take_budget(DL_REQ):
                     c.request("GET", "/__down?bytes=%d" % DL_REQ, headers={"User-Agent": UA})
                     r = c.getresponse()
                     if r.status == 429:
                         self.limited = True
-                        self.stop.set()
+                        stop.set()
                         break
-                    while not self.stop.is_set():
+                    while not stop.is_set():
                         b = r.read(CHUNK)
                         if not b:
                             break
-                        self.counters[i] += len(b)
-                    if self.stop.is_set():
+                        counters[i] += len(b)
+                    if stop.is_set():
                         break
                 else:
                     c.close()
@@ -291,28 +291,28 @@ class CloudflareTest(Test):
             except (OSError, http.client.HTTPException):
                 time.sleep(0.2)
 
-    def ul_worker(self, i):
+    def ul_worker(self, i, stop, counters):
         block = b"\0" * CHUNK
-        while not self.stop.is_set():
+        while not stop.is_set():
             try:
                 c = self.conn()
-                while not self.stop.is_set() and self.take_budget(UL_REQ):
+                while not stop.is_set() and self.take_budget(UL_REQ):
                     c.putrequest("POST", "/__up")
                     c.putheader("User-Agent", UA)
                     c.putheader("Content-Type", "application/octet-stream")
                     c.putheader("Content-Length", str(UL_REQ))
                     c.endheaders()
                     sent = 0
-                    while sent < UL_REQ and not self.stop.is_set():
+                    while sent < UL_REQ and not stop.is_set():
                         n = min(CHUNK, UL_REQ - sent)
                         c.send(block[:n])
                         sent += n
-                        self.counters[i] += n
-                    if self.stop.is_set():
+                        counters[i] += n
+                    if stop.is_set():
                         break
                     if c.getresponse().status == 429:
                         self.limited = True
-                        self.stop.set()
+                        stop.set()
                         break
                 else:
                     c.close()
@@ -323,14 +323,19 @@ class CloudflareTest(Test):
 
     def transfer(self, kind):
         self.phase = kind
-        self.counters = [0] * STREAMS
+        # A fresh stop Event + counters per phase, handed to that phase's
+        # workers: a download worker still blocked in r.read() when the upload
+        # phase starts then sees its OWN (still set) stop and exits, instead of
+        # a cleared shared one, and can't add bytes to the upload counters.
+        stop = self.stop = threading.Event()
+        counters = self.counters = [0] * STREAMS
         self.budget_left = DL_BUDGET if kind == "download" else UL_BUDGET
-        self.stop.clear()
         self.live = 0.0
         loaded = []
         worker = self.dl_worker if kind == "download" else self.ul_worker
-        threads = [threading.Thread(target=worker, args=(i,), daemon=True) for i in range(STREAMS)]
-        pinger = threading.Thread(target=self.loaded_pinger, args=(loaded,), daemon=True)
+        threads = [threading.Thread(target=worker, args=(i, stop, counters), daemon=True)
+                   for i in range(STREAMS)]
+        pinger = threading.Thread(target=self.loaded_pinger, args=(loaded, stop), daemon=True)
         t0 = time.perf_counter()
         for t in threads:
             t.start()
@@ -340,7 +345,7 @@ class CloudflareTest(Test):
         last_b, last_t = 0, 0.0
         while True:
             now = time.perf_counter() - t0
-            total = sum(self.counters)
+            total = sum(counters)
             if total > last_b:
                 last_b, last_t = total, now
             window.append((now, total))
@@ -361,8 +366,8 @@ class CloudflareTest(Test):
             if now >= PHASE_SECS or done or self.cancel.is_set():
                 break
             time.sleep(0.1)
-        self.stop.set()
-        total = sum(self.counters)
+        stop.set()
+        total = sum(counters)
         end_t = last_t if last_t else time.perf_counter() - t0
         if base_b is None or end_t <= base_t or total <= base_b:
             result = None

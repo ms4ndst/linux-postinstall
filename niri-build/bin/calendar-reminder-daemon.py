@@ -79,6 +79,10 @@ def floating_safe_as_timet(ical_time):
 STATE_FILE = os.path.expanduser("~/.cache/calendar-reminder-notified.json")
 POLL_INTERVAL = 30  # seconds between polls
 LOOKBACK = 120  # seconds - catches alarms that became due since the last poll, with margin
+# An alarm older than LOOKBACK (it came due while the machine was suspended, or
+# before login) still fires as a catch-up if its event hasn't ended yet -
+# otherwise a 09:15 reminder for a 09:30 meeting is lost after a 09:00-09:25
+# suspend. Bounded by QUERY_LOOKBACK below; `notified` keeps it to one shot.
 INSTANCE_WINDOW = 14 * 24 * 3600  # how far ahead to expand recurring instances (14 days)
 # How far back generate_instances_sync's own query range has to start -
 # separate from LOOKBACK (which only gates which alarms count as "due" once
@@ -141,6 +145,7 @@ def find_due(sources, now):
         start_ts = floating_safe_as_timet(instance_start)
         if start_ts is None:
             return True
+        end_ts = floating_safe_as_timet(instance_end) or start_ts
         uid = icalcomp.get_uid()
         idx = 0
         va = icalcomp.get_first_component(ICalGLib.ComponentKind.VALARM_COMPONENT)
@@ -151,7 +156,7 @@ def find_due(sources, now):
                 dur = trig.get_duration()
                 if dur:
                     notify_at = start_ts + dur.as_int()
-                    if now - LOOKBACK <= notify_at <= now:
+                    if notify_at <= now and (now - notify_at <= LOOKBACK or end_ts > now):
                         key = f"{uid}:{int(start_ts)}:{idx}"
                         summary_prop = icalcomp.get_first_property(ICalGLib.PropertyKind.SUMMARY_PROPERTY)
                         location_prop = icalcomp.get_first_property(ICalGLib.PropertyKind.LOCATION_PROPERTY)

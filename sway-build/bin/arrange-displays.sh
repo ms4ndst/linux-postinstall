@@ -19,10 +19,16 @@ while read -r name w h r; do
   # is rejected (keeps the current mode but still de-mirrors)
   swaymsg output "$name" mode "${w}x${h}@${r}Hz" position "$x" 0 >/dev/null 2>&1 \
     || swaymsg output "$name" position "$x" 0 >/dev/null 2>&1
-  x=$((x + w))
+  # Positions are LOGICAL coordinates: advance by the output's laid-out width
+  # (sway's rect - already divided by .scale, swapped for 90/270 rotation, and
+  # from whichever mode actually applied), not the raw mode pixels.
+  lw="$(swaymsg -t get_outputs | jq -r --arg n "$name" '.[] | select(.name == $n) | .rect.width')"
+  case "$lw" in ''|null|0|*[!0-9]*) lw="$w" ;; esac
+  case "$lw" in ''|*[!0-9]*) lw=0 ;; esac
+  x=$((x + lw))
 done < <(swaymsg -t get_outputs | jq -r '
   .[] | select(.active)
-  | (.modes | max_by([.width * .height, .refresh])) as $m
+  | ((.modes | max_by([.width * .height, .refresh])) // .current_mode) as $m
   | "\(.name) \($m.width) \($m.height) \(($m.refresh / 1000))"')
 
 n="$(swaymsg -t get_outputs | jq '[.[] | select(.active)] | length')"

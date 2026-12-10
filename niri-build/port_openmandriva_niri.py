@@ -464,11 +464,15 @@ fi''',
         count=1)
 
     # ---- Strata runtime deps: OpenMandriva package names -----------------
-    sub('''  sudo dnf install -y \\
+    sub('''  sudo dnf install -y --skip-unavailable \\
     gtk4 gtksourceview5 poppler-glib bubblewrap gvfs \\
     gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugin-libav \\
-    ffmpeg-free ffmpegthumbnailer LibRaw \\
-    >/dev/null 2>&1 || warn "Strata runtime deps reported errors - continuing anyway."''',
+    ffmpegthumbnailer LibRaw \\
+    >/dev/null 2>&1 || warn "Strata runtime deps reported errors - continuing anyway."
+  # ffmpeg: keep an existing one (RPM Fusion's full "ffmpeg" conflicts with
+  # Fedora's ffmpeg-free, and plain "ffmpeg" isn't in Fedora's own repos);
+  # otherwise install Fedora's ffmpeg-free.
+  command -v ffmpeg >/dev/null 2>&1 || sudo dnf install -y ffmpeg-free >/dev/null 2>&1 || true''',
         '''  sudo dnf install -y --setopt=strict=0 \\
     gtk4.0 gtksourceview5 lib64poppler-glib bubblewrap gvfs \\
     gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav \\

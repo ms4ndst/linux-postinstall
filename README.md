@@ -1271,7 +1271,7 @@ sudo plymouth-set-default-theme -R bgrt
 - `dnf-utils` → `dnf-plugins-core` / `dnf5-plugins`.
 
 **i3lock-color — official package with source build fallback:**
-- OpenMandriva maintains an official package in its repository tree (`OpenMandrivaAssociation/i3lock-color`). The script attempts direct installation via `sudo dnf install -y --allowerasing i3lock-color`. If the active mirror does not carry the binary package, it falls back to compiling from source ([Raymo111/i3lock-color](https://github.com/Raymo111/i3lock-color)) into `~/.local/bin/i3lock`. `lock.sh` supports both seamlessly.
+- OpenMandriva maintains an official package in its repository tree (`OpenMandrivaAssociation/i3lock-color`). The script attempts direct installation via `sudo dnf install -y --allowerasing i3lock-color`. If the active mirror does not carry the binary package, it falls back to compiling from source ([Raymo111/i3lock-color](https://github.com/Raymo111/i3lock-color)) and installs it with sudo to `/usr/local/bin/i3lock` (system-wide, because `make install` also writes the `/etc/pam.d/i3lock` PAM file the locker authenticates against). `lock.sh` supports both seamlessly.
 
 **Autostart:**
 - Replaced `dex-autostart` with systemd's built-in `xdg-autostart-generator`, because `dex`/`dex-autostart` isn't packaged for OpenMandriva and the generator ships with `systemd` itself. `xdg-desktop-autostart.target` refuses a manual start and i3 never activates `graphical-session.target`, so `~/.local/bin/xdg-autostart.sh i3` starts the generated `app-*@autostart.service` units at login. Each unit still applies `OnlyShowIn`/`NotShowIn`.

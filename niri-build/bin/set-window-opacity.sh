@@ -14,9 +14,17 @@ ROFI_THEME="$HOME/.config/rofi/current.rasi"
 
 [ -r "$CONF" ] || { notify-send "Window opacity" "niri config not found" 2>/dev/null; exit 1; }
 
+# Only the catch-all window-rule's opacity is ours - the one in the block that
+# holds `clip-to-geometry true`. Other rules (e.g. the Chromium/VSCode
+# `opacity 1.0` one) must be left alone.
+catchall_opacity() {
+  awk '/^[[:space:]]*clip-to-geometry true/ {r=1; next}
+       r && /^[[:space:]]*opacity[[:space:]]+[0-9.]+/ {print $2; exit}
+       r && /^[[:space:]]*}/ {exit}' "$CONF"
+}
+
 # Current opacity (default 1.00 if no line yet) -> percent for the prompt hint.
-cur_dec=$(grep -oE '^[[:space:]]*opacity[[:space:]]+[0-9.]+' "$CONF" \
-            | grep -oE '[0-9.]+' | head -n1)
+cur_dec=$(catchall_opacity)
 [ -z "$cur_dec" ] && cur_dec=1.0
 cur_pct=$(awk "BEGIN{printf \"%d\", ($cur_dec*100)+0.5}")
 
@@ -53,12 +61,14 @@ dec=$(awk "BEGIN{printf \"%.2f\", $pct/100}")
 # in /tmp would fail looking for /tmp/themes/current.kdl. A leading dot keeps the
 # temp out of niri's way (it only loads config.kdl + its includes).
 tmp=$(mktemp "$(dirname "$CONF")/.set-opacity.XXXXXX") || exit 1
-if grep -qE '^[[:space:]]*opacity[[:space:]]+[0-9.]+' "$CONF"; then
-  sed -E 's|^([[:space:]]*)opacity[[:space:]]+[0-9.]+.*|\1opacity '"$dec"'|' "$CONF" > "$tmp"
-else
-  # No opacity line yet: add one inside the catch-all rule, after clip-to-geometry.
-  sed 's|^\([[:space:]]*\)clip-to-geometry true|&\n\1opacity '"$dec"'|' "$CONF" > "$tmp"
-fi
+# Rewrite the catch-all rule's opacity line, or add one at the end of that rule
+# if it has none yet.
+awk -v dec="$dec" '
+  /^[[:space:]]*clip-to-geometry true/ {
+    r=1; ind=$0; sub(/[^[:space:]].*/, "", ind); print; next }
+  r && /^[[:space:]]*opacity[[:space:]]+[0-9.]+/ { print ind "opacity " dec; r=0; next }
+  r && /^[[:space:]]*}/ { print ind "opacity " dec; r=0 }
+  { print }' "$CONF" > "$tmp"
 
 if niri validate --config "$tmp" >/dev/null 2>&1; then
   cat "$tmp" > "$CONF"   # in-place rewrite (cp is aliased to cp -i); niri hot-reloads
