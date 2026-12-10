@@ -589,11 +589,12 @@ def adapt_config(cfg, name):
     if isinstance(cfg.get("mpris"), dict):
         cfg["mpris"]["interval"] = 1
 
-    # 3f. custom/weather: clicking the bar's weather widget opens a full
-    #     3-day forecast (wttr.in-style art rendered from open-meteo data) in
-    #     a floating, theme-colored kitty (the sway config has the
-    #     WeatherFloat floating rule). Same source and location as the
-    #     wttrbar shim behind the widget.
+    # 3f. custom/weather: clicking the bar's weather widget opens a weather
+    #     window styled like the speed test (open-meteo data: current
+    #     conditions, detail cards, 4-day forecast) in a floating, opaque
+    #     theme-coloured kitty (the compositor configs have the WeatherFloat
+    #     floating rule). Same source and location as the wttrbar shim
+    #     behind the widget.
     wx = cfg.get("custom/weather")
     if isinstance(wx, dict):
         wx["on-click"] = "~/.local/bin/weather-float.sh"
