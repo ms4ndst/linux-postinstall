@@ -783,7 +783,11 @@ window_padding_width 8
 confirm_os_window_close 0
 enabled_layouts splits,stack
 # allow waybar-theme.sh to push live color changes over the control socket
-allow_remote_control yes
+# socket-only: the theme switcher talks to the listen_on socket (kitty @ --to
+# unix:...). With "yes", kitty would ALSO obey @kitty-cmd escape sequences
+# in anything printed to the terminal (cat of a hostile file, ssh output),
+# e.g. a "launch" that runs commands as you, unprompted.
+allow_remote_control socket-only
 listen_on unix:/tmp/kitty-{kitty_pid}
 # The active desktop theme's palette (seeded + switched by waybar-theme.sh).
 include current.conf

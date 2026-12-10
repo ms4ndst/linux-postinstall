@@ -379,6 +379,45 @@ HEADER = '''#!/usr/bin/env bash
 '''
 
 
+OM_ALARM_LAUNCH = r"""# OpenMandriva: launch evolution-alarm-notify instead - OM's
+# evolution-data-server has no GObject typelibs, so the python daemon can't
+# import ECal. Settings are re-asserted every login so a gsettings write the
+# installer made without a session bus can't be lost:
+#   notify-with-tray=true   -> no reminders dialogue; each reminder is sent as
+#                              a desktop notification (dunst), nothing else
+#   notify-enable-display   -> keep the notification itself on
+EDS_CAL=org.gnome.evolution-data-server.calendar
+if gsettings list-keys "$EDS_CAL" >/dev/null 2>&1; then
+  gsettings set "$EDS_CAL" notify-with-tray true
+  gsettings set "$EDS_CAL" notify-enable-display true
+  gsettings set "$EDS_CAL" notify-window-on-top false
+fi
+systemctl --user unmask evolution-alarm-notify.service >/dev/null 2>&1
+# It's a Type=dbus user unit; start it directly (PartOf graphical-session.target
+# doesn't block an explicit start). Fall back to the binary if the unit is
+# missing or failed - never twice: the unit's BusName makes a 2nd copy exit.
+if ! systemctl --user start evolution-alarm-notify.service >/dev/null 2>&1; then
+  for b in /usr/libexec/evolution-data-server/evolution-alarm-notify \
+           /usr/lib/evolution-data-server/evolution-alarm-notify; do
+    [ -x "$b" ] && { pgrep -f "$b" >/dev/null || exec "$b"; break; }
+  done
+fi
+"""
+
+# OM replacement for the Fedora "mask evolution-alarm-notify" block (its own
+# popup is replaced by calendar-reminder-daemon.py there). {wm} = sway/niri.
+OM_ALARM_UNMASK = """# Calendar reminders on OpenMandriva come from evolution-data-server's own
+# evolution-alarm-notify (its EDS has no GObject typelibs, so the Fedora
+# calendar-reminder-daemon.py can't run). calendar-reminder-daemon-launch.sh
+# switches it to tray-only mode (no popup window - reminders become dunst
+# notifications) and starts it at every {wm} login. Undo any earlier mask
+# from a previous run of this script.
+rm -f "$CONF/autostart/org.gnome.Evolution-alarm-notify.desktop"
+systemctl --user unmask evolution-alarm-notify.service >/dev/null 2>&1 || true
+gsettings set org.gnome.evolution-data-server.calendar notify-with-tray true 2>/dev/null || true
+"""
+
+
 def main():
     src = SRC.read_text(encoding="utf-8")
     out = src
@@ -391,6 +430,16 @@ def main():
             misses.append("%s (%d/%d found)%s" % (old[:60], n, count, ": " + why if why else ""))
             return
         out = out.replace(old, new, count)
+
+    def sub_block(start, end, new):
+        # replace the text from `start` through `end` (both inclusive, unique)
+        nonlocal out
+        i = out.find(start)
+        j = out.find(end, i) if i >= 0 else -1
+        if i < 0 or j < 0 or out.count(start) != 1:
+            misses.append("block %s..%s" % (start[:40], end[:40]))
+            return
+        out = out[:i] + new + out[j + len(end):]
 
     # ---- header ----------------------------------------------------------
     hdr_end = src.index("# ===============================================================================\nset -euo pipefail")
@@ -496,6 +545,16 @@ fi''')
 
     # ---- sway config: dex -> systemd generator ---------------------------
     sub("exec dex-autostart -a -e sway\n", DEX_REPLACEMENT)
+
+    # ---- calendar reminders: evolution-alarm-notify instead of the daemon ----
+    # Same swap as the niri port: OM's evolution-data-server has no GObject
+    # typelibs, so calendar-reminder-daemon.py dies at import, and the Fedora
+    # block below would also mask the only working fallback.
+    sub("pgrep -f calendar-reminder-daemon.py >/dev/null || exec python3 ~/.local/bin/calendar-reminder-daemon.py\n",
+        OM_ALARM_LAUNCH)
+    sub_block("# evolution-alarm-notify's own reminder popup is always Catppuccin Mocha\n",
+              'systemctl --user mask evolution-alarm-notify.service >/dev/null 2>&1 || warn "Could not mask evolution-alarm-notify.service - its D-Bus-activated popup may still appear."\n',
+              OM_ALARM_UNMASK.format(wm="sway"))
 
     # ---- screensaver logo: OpenMandriva artwork --------------------------
     sub('FEDORA_SVG="/usr/share/fedora-logos/fedora_logo.svg"',

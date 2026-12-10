@@ -6612,7 +6612,29 @@ cat > "$BIN/calendar-reminder-daemon-launch.sh" <<'EOF'
 # xdg-desktop-portal duplication guard, just self-matching instead of
 # duplicating. Kept as a separate file so pgrep -f's search text has no
 # reason to appear in the checking process's own command line at all.
-pgrep -f calendar-reminder-daemon.py >/dev/null || exec python3 ~/.local/bin/calendar-reminder-daemon.py
+# OpenMandriva: launch evolution-alarm-notify instead - OM's
+# evolution-data-server has no GObject typelibs, so the python daemon can't
+# import ECal. Settings are re-asserted every login so a gsettings write the
+# installer made without a session bus can't be lost:
+#   notify-with-tray=true   -> no reminders dialogue; each reminder is sent as
+#                              a desktop notification (dunst), nothing else
+#   notify-enable-display   -> keep the notification itself on
+EDS_CAL=org.gnome.evolution-data-server.calendar
+if gsettings list-keys "$EDS_CAL" >/dev/null 2>&1; then
+  gsettings set "$EDS_CAL" notify-with-tray true
+  gsettings set "$EDS_CAL" notify-enable-display true
+  gsettings set "$EDS_CAL" notify-window-on-top false
+fi
+systemctl --user unmask evolution-alarm-notify.service >/dev/null 2>&1
+# It's a Type=dbus user unit; start it directly (PartOf graphical-session.target
+# doesn't block an explicit start). Fall back to the binary if the unit is
+# missing or failed - never twice: the unit's BusName makes a 2nd copy exit.
+if ! systemctl --user start evolution-alarm-notify.service >/dev/null 2>&1; then
+  for b in /usr/libexec/evolution-data-server/evolution-alarm-notify \
+           /usr/lib/evolution-data-server/evolution-alarm-notify; do
+    [ -x "$b" ] && { pgrep -f "$b" >/dev/null || exec "$b"; break; }
+  done
+fi
 EOF
 chmod +x "$BIN/calendar-reminder-daemon-launch.sh"
 
@@ -6710,24 +6732,15 @@ Hidden=true
 EOF
 done
 
-# evolution-alarm-notify's own reminder popup is always Catppuccin Mocha
-# regardless of the active desktop theme and isn't covered by this rice's
-# theme switcher (GTK apps aren't themed per-theme here - see
-# calendar-reminder-daemon.py above for the rationale). Same Hidden=true
-# autostart override as above, but evolution-alarm-notify is ALSO
-# D-Bus-activatable (BusName=org.gnome.Evolution-alarm-notify in its own
-# systemd --user unit), which bypasses a plain autostart Hidden=true the
-# moment anything touches its D-Bus name - `systemctl --user mask` is
-# needed in addition to actually stop it from ever running.
-log "Disabling evolution-alarm-notify's own popup (calendar-reminder-daemon.py replaces it)..."
-cat > "$CONF/autostart/org.gnome.Evolution-alarm-notify.desktop" <<EOF
-[Desktop Entry]
-Name=Evolution Alarm Notify
-Exec=evolution-alarm-notify
-Type=Application
-Hidden=true
-EOF
-systemctl --user mask evolution-alarm-notify.service >/dev/null 2>&1 || warn "Could not mask evolution-alarm-notify.service - its D-Bus-activated popup may still appear."
+# Calendar reminders on OpenMandriva come from evolution-data-server's own
+# evolution-alarm-notify (its EDS has no GObject typelibs, so the Fedora
+# calendar-reminder-daemon.py can't run). calendar-reminder-daemon-launch.sh
+# switches it to tray-only mode (no popup window - reminders become dunst
+# notifications) and starts it at every sway login. Undo any earlier mask
+# from a previous run of this script.
+rm -f "$CONF/autostart/org.gnome.Evolution-alarm-notify.desktop"
+systemctl --user unmask evolution-alarm-notify.service >/dev/null 2>&1 || true
+gsettings set org.gnome.evolution-data-server.calendar notify-with-tray true 2>/dev/null || true
 
 # ----------------------------------------------------------------------------
 # 6e. snixembed (StatusNotifierItem -> legacy XEmbed tray proxy)
@@ -6796,7 +6809,11 @@ confirm_os_window_close 0
 # not the literal path), so {kitty_pid} is spelled out explicitly to match
 # what kitty actually does and to keep each window's socket distinct when
 # more than one is open at once.
-allow_remote_control yes
+# socket-only: the theme switcher talks to the listen_on socket (kitty @ --to
+# unix:...). With "yes", kitty would ALSO obey @kitty-cmd escape sequences
+# in anything printed to the terminal (cat of a hostile file, ssh output),
+# e.g. a "launch" that runs commands as you, unprompted.
+allow_remote_control socket-only
 listen_on unix:/tmp/kitty-mgns-{kitty_pid}
 include current.conf
 EOF

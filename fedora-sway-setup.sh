@@ -6490,7 +6490,11 @@ confirm_os_window_close 0
 # not the literal path), so {kitty_pid} is spelled out explicitly to match
 # what kitty actually does and to keep each window's socket distinct when
 # more than one is open at once.
-allow_remote_control yes
+# socket-only: the theme switcher talks to the listen_on socket (kitty @ --to
+# unix:...). With "yes", kitty would ALSO obey @kitty-cmd escape sequences
+# in anything printed to the terminal (cat of a hostile file, ssh output),
+# e.g. a "launch" that runs commands as you, unprompted.
+allow_remote_control socket-only
 listen_on unix:/tmp/kitty-mgns-{kitty_pid}
 include current.conf
 EOF

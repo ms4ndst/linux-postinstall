@@ -300,30 +300,8 @@ fi
 """
 
 
-OM_ALARM_LAUNCH = r"""# OpenMandriva: launch evolution-alarm-notify instead - OM's
-# evolution-data-server has no GObject typelibs, so the python daemon can't
-# import ECal. Settings are re-asserted every login so a gsettings write the
-# installer made without a session bus can't be lost:
-#   notify-with-tray=true   -> no reminders dialogue; each reminder is sent as
-#                              a desktop notification (dunst), nothing else
-#   notify-enable-display   -> keep the notification itself on
-EDS_CAL=org.gnome.evolution-data-server.calendar
-if gsettings list-keys "$EDS_CAL" >/dev/null 2>&1; then
-  gsettings set "$EDS_CAL" notify-with-tray true
-  gsettings set "$EDS_CAL" notify-enable-display true
-  gsettings set "$EDS_CAL" notify-window-on-top false
-fi
-systemctl --user unmask evolution-alarm-notify.service >/dev/null 2>&1
-# It's a Type=dbus user unit; start it directly (PartOf graphical-session.target
-# doesn't block an explicit start). Fall back to the binary if the unit is
-# missing or failed - never twice: the unit's BusName makes a 2nd copy exit.
-if ! systemctl --user start evolution-alarm-notify.service >/dev/null 2>&1; then
-  for b in /usr/libexec/evolution-data-server/evolution-alarm-notify \
-           /usr/lib/evolution-data-server/evolution-alarm-notify; do
-    [ -x "$b" ] && { pgrep -f "$b" >/dev/null || exec "$b"; break; }
-  done
-fi
-"""
+# Shared with the Sway port (sway-build/port_openmandriva.py).
+OM_ALARM_LAUNCH = sp.OM_ALARM_LAUNCH
 
 def main():
     src = SRC.read_text(encoding="utf-8")
