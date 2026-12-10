@@ -93,6 +93,7 @@ There are also standalone i3+Catppuccin rice scripts — the predecessors of the
   - [🖥️ Multi-Monitor Setup](#️-multi-monitor-setup)
   - [🛟 Rollback Safety Net](#-rollback-safety-net)
   - [⚠️ i3 Script Known Limitations & Caveats](#️-i3-script-known-limitations--caveats)
+- [🧭 Rice App Menu (Mod+Alt+Space)](#-rice-app-menu-modaltspace)
 - [📜 License](#-license)
 - [🙏 Acknowledgments](#-acknowledgments)
 
@@ -805,7 +806,7 @@ Keybinds are the i3 rice's set with sway realities applied — see [Sway Keybind
 | `Mod+semicolon` | Focus right |
 | `Mod+shift+semicolon` | Move window right |
 | `Mod+space` | Rofi app launcher (drun) |
-| `Mod+alt+space` | App menu (Mod1 = Alt) |
+| `Mod+alt+space` | [App menu](#-rice-app-menu-modaltspace) (Mod1 = Alt) |
 | `Mod+ctrl+space` | Toggle tiling/floating focus |
 | `Mod+shift+space` | Rofi run launcher |
 | `Mod+t` | Toggle split layout direction (splith/splitv) |
@@ -929,7 +930,7 @@ Log in through the **niri** session at your display manager (or run `niri-sessio
 | --- | --- |
 | `Mod+Return` | Terminal (kitty) |
 | `Mod+Space` / `Mod+Shift+Space` | App launcher (drun) / run dialog |
-| `Mod+Alt+Space` | App menu (rice utilities) |
+| `Mod+Alt+Space` | [App menu](#-rice-app-menu-modaltspace) (rice utilities) |
 | `Mod+E` | File manager (Strata, GUI) |
 | `Mod+Y` | File manager (Yazi, terminal — floating scratchpad) |
 | `Mod+Shift+W` | Wallpaper picker |
@@ -1347,7 +1348,7 @@ Sorted alphabetically by key; where a key has more than one binding, the plain `
 | `Mod+semicolon` | Focus right |
 | `Mod+shift+semicolon` | Move window right |
 | `Mod+space` | Rofi app launcher (`drun`) |
-| `Mod+alt+space` | App menu — Omarchy-style floating menu of this rice's own utility scripts |
+| `Mod+alt+space` | [App menu](#-rice-app-menu-modaltspace) — Omarchy-style floating menu of this rice's own utility scripts |
 | `Mod+ctrl+space` | Toggle tiling/floating focus |
 | `Mod+shift+space` | Rofi run launcher |
 | `Mod+t` | Toggle container layout split direction |
@@ -1414,6 +1415,49 @@ This is best-effort and never blocks the rest of the script — if snapper isn't
 - **HP plugin install is best-effort and only runs if a device is detected.** The script checks CUPS's discovered devices and the USB vendor ID `03f0` (Hewlett-Packard) before touching anything; if neither turns up, it logs a message and skips entirely rather than forcing an interactive EULA/download on everyone. If your HP printer only shows up *after* the script runs (plugged in later, or discovered once CUPS/avahi have had a moment to probe the network), just run `hp-plugin -i` yourself afterward — it's the exact same command, and it's a no-op if the plugin's already installed (checked via `/var/lib/hp/hplip.state`).
 - **`Mod+shift+XF86Assistant` is tuned to one specific laptop's hardware AI-assistant key**, not a standard binding — confirmed via `xev` that this key fires `Super_L`+`Shift_L`+`XF86Assistant` together as one burst rather than a bare `XF86Assistant`, so the modifiers in the bindsym have to match that exactly. A keyboard without a dedicated assistant key just never triggers it; one that has one but wires it differently needs its own `xev` capture and an edited bindsym to match.
 - Every config file this script manages is **overwritten on re-run** with no automatic backup — if you've hand-edited any of them, copy them aside first.
+
+---
+
+# 🧭 Rice App Menu (Mod+Alt+Space)
+
+All three rices ship an Omarchy-style **App Menu**: a floating rofi list (themed by the active `~/.config/rofi/current.rasi`) that gathers the rice's own utility scripts in one place. Open it with **`Mod+Alt+Space`**. Bar themes that have a menu button open it too. Type to filter and press Enter to run an item. The menu is `~/.local/bin/app-menu.sh`. The OpenMandriva ports ship the same menu as their Fedora sibling.
+
+Items marked 🖥️ open in their own small floating kitty window because they need typed input or `sudo`. All other items open a rofi picker or run directly. Most settings take effect immediately, with no re-login.
+
+| Menu item | What it does | niri | Sway | i3 |
+| --- | --- | :-: | :-: | :-: |
+| **Desktop Theme** | Pick a theme. It retints the whole desktop in one go: bar, rofi, kitty, dunst, starship, GTK, Neovim, VS Code and the window borders or focus ring. niri and Sway use the HANCORE waybar themes (`waybar-theme.sh`). i3 uses the polybar themes (`polybar-theme.sh`). | ✅ | ✅ | ✅ |
+| **Cursor Theme** | Switch between the installed Qogir cursor variants. The change applies live. | ✅ | ✅ | ✅ |
+| **Icon Theme** | Pick an installed icon theme. It is written to every place GTK 2/3/4 apps read it from (`settings.ini`, `~/.gtkrc-2.0`, gsettings). | ✅ | ✅ | — |
+| **Match GDM Login to Theme** 🖥️ | Restyle the GDM login screen to match the active rice palette and wallpaper (`gdm-theme-sync.sh`). It keeps a pristine snapshot and can be undone with `--revert`. Needs `sudo`. | ✅ | — | — |
+| **Set Boot Splash Text** 🖥️ | Set the Plymouth boot / LUKS-unlock splash: a big pixel-art rainbow wordmark with the password box beneath. Choose **1** for the distro name or **2** for your own text. Needs `sudo` and rebuilds the initramfs, so you see it on the next boot. | ✅ | ✅ | — |
+| **Set Screensaver Text/Image** 🖥️ | Choose the text or image the screensaver shows. | ✅ | ✅ | ✅ |
+| **Preview Screensaver** | Run the screensaver now in a fullscreen kitty window. | ✅ | ✅ | ✅ |
+| **Set Screensaver Timeout** | Choose how many idle minutes pass before the screensaver and lock start (0 = never). | ✅ | — | — |
+| **Keyboard Backlight Timeout** | Choose how many idle seconds pass before the keyboard backlight turns off (0 = never). On Dell laptops it uses the firmware timer, otherwise swayidle. | ✅ | ✅ | — |
+| **Keyboard Backlight Effect** | Choose a backlight effect: `off`, `notify` (blinks on notifications), `breathe`, `caffeine` (pulses while Caffeine is on), `micmute`, `capslock` or `disk` (activity indicators). Your choice is restored at login. | ✅ | ✅ | — |
+| **Power Profile** | Pick power-saver, balanced or performance. Works with both power-profiles-daemon and tuned-ppd. The same picker opens when you left-click the bar's power-profile module. | ✅ | ✅ | — |
+| **Internet Speed Test** | Opens a terminal speed-test app (`speedtest.py`). It uses the Ookla CLI by default, and you accept Ookla's EULA inside the app. Cloudflare is available as an alternative engine. | ✅ | ✅ | — |
+| **Set Window Transparency** | Set the opacity of all windows in percent (100 = opaque). Existing windows change immediately. | ✅ | ✅ | — |
+| **Set AI Window Folder** 🖥️ | Set the folder the Mistral Vibe CLI starts in the next time `Mod+A` opens a new AI window. The prompt is pre-filled and has tab completion. | ✅ | ✅ | ✅ |
+| **AI API Keys** | Store, test or remove your Anthropic and Mistral API keys (`ai-key-manager`). Keys are kept in the GNOME Keyring, never on disk or on the command line. | ✅ | ✅ | ✅ |
+| **Toggle Caffeine** | Keep the screen awake. It stops the idle blank and lock, and blocks suspend, including on lid close. Toggle it again to turn it off. | ✅ | ✅ | ✅ |
+| **Toggle Do Not Disturb** | Pause or resume dunst notifications. | ✅ | ✅ | ✅ |
+| **Music Player** | Show or hide the floating CLIamp music player. Hiding it doesn't stop playback. | ✅ | ✅ | ✅ |
+| **Clipboard History** | Open the CopyQ clipboard history. | ✅ | ✅ | ✅ |
+| **Colorpicker** | Pick a colour from anywhere on screen and copy it. | ✅ | ✅ | ✅ |
+| **Screenshot Tool** | Choose what the `Print` key uses: **Greenshot** (only offered if installed) or the built-in slurp + grim + satty tools. The next screenshot uses your choice. | ✅ | ✅ | — |
+| **Lock Screen** | Lock now, with the screensaver. | ✅ | ✅ | ✅ |
+| **Power Menu** | Lock, suspend, log out, reboot or shut down. | ✅ | ✅ | ✅ |
+| **Niri Settings (NiriMod)** | Open NiriMod, a graphical editor for `config.kdl` (also `Mod+Shift+S`). | ✅ | — | — |
+| **Reload Sway** / **Reload i3** | Reload the window-manager config (`swaymsg reload` / `i3-msg reload`). | — | ✅ | ✅ |
+| **Restart i3** | Restart i3 in place, keeping your windows (`i3-msg restart`). Sway has no restart command. | — | — | ✅ |
+| **Restart Waybar** | Relaunch the bar, for example after it crashed or you edited its config by hand. | ✅ | ✅ | — |
+| **Keybinding Help** | Open this rice's keybinding cheat sheet in a floating terminal (also `Mod+I`). | ✅ | ✅ | ✅ |
+| **Display Settings** | Open `wdisplays`, a GUI for monitor layout, resolution and scaling. | — | ✅ | — |
+| **Arrange Displays** | Sway: line up the active monitors left to right (extend, not mirror). niri can't move outputs at runtime, so here it opens `nwg-displays` (or points you to NiriMod) to edit the `output` blocks. | ✅ | ✅ | — |
+
+> **Adding an item:** `LABELS` and `COMMANDS` in `app-menu.sh` are index-aligned arrays, so add the label and the command at the same position. For niri, edit [`niri-build/bin/app-menu.sh`](niri-build/bin/app-menu.sh) and re-run the build. For Sway, edit the inline heredoc in `fedora-sway-setup.sh`, because `build_fedora_sway.py` doesn't embed it. For i3, edit both i3 scripts by hand. Then regenerate the OpenMandriva ports.
 
 ---
 

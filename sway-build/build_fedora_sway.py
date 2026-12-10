@@ -40,6 +40,7 @@ BIN_SCRIPTS = (
     "kbd-backlight-fx.sh",
     "kbd-backlight-flash.sh",
     "power-profile.sh",
+    "speedtest.py",
     "set-window-opacity.sh",
     "swaybg-restore.sh",
     "swayidle-launch.sh",

@@ -18,6 +18,7 @@ LABELS=(
   $'\uf11c  Keyboard Backlight Timeout'
   $'\uf0eb  Keyboard Backlight Effect'
   $'\uf0e7  Power Profile'
+  $'\uf0e4  Internet Speed Test'
   $'  Set Window Transparency'
   $'  Set AI Window Folder'
   $'  AI API Keys'
@@ -46,6 +47,7 @@ COMMANDS=(
   "~/.local/bin/set-kbd-backlight-timeout.sh"
   "~/.local/bin/kbd-backlight-fx.sh"
   "~/.local/bin/power-profile.sh"
+  "kitty --class SpeedTest -o background_opacity=1 -e ~/.local/bin/speedtest.py"
   "~/.local/bin/set-window-opacity.sh"
   "kitty --class AppMenuTask -e ~/.local/bin/set-ai-window-folder.sh"
   "if [ -x ~/.local/bin/ai-key-manager ]; then ~/.local/bin/ai-key-manager; else ai-key-manager; fi"
