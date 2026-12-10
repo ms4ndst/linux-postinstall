@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Scratchpad emulation for niri. Niri has no scratchpad or minimize, so this
-# uses a dedicated named "scratch" workspace (defined in config.kdl) as the
-# hidden stash. Toggle semantics mirror the Sway rice's scratchpad toggles:
-#   - no window matching the app-id    -> run the spawn command (summon fresh)
-#   - matching window parked on scratch -> move it to the current workspace +
-#                                          focus it (show)
-#   - matching window visible elsewhere -> move it to scratch, focus stays put
-#                                          (hide, without killing it)
+# parks windows on an ordinary workspace used as a shared "stash" (there is no
+# named scratch workspace in config.kdl). Toggle semantics mirror the Sway
+# rice's scratchpad toggles:
+#   - no window matching the app-id        -> run the spawn command (summon)
+#   - matching window on another workspace -> move it to the current workspace
+#                                             + focus it (show)
+#   - matching window on THIS workspace    -> move it to the stash, focus stays
+#                                             put (hide, without killing it).
+#     The stash is a workspace on this output holding only SCRATCH_FAMILY
+#     windows, else the trailing empty one (see below).
 # Hiding to another workspace keeps the process alive (and MPRIS/IPC live), so
 # a playing cliamp or an in-progress chat is just tucked away, not lost.
 #

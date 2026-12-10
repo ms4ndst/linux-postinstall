@@ -79,12 +79,21 @@ print a WARN. Smoke-test with `bash -n ../openmandriva-niri-setup.sh`.
 
 ## Scratchpad emulation
 
-Niri has no scratchpad or minimize, so `bin/niri-scratch.sh` emulates one with a
-dedicated named `scratch` workspace (declared in `config/niri.kdl`). The
-cliamp / Claude / Mistral Vibe / AI-window toggles call it: summon if not
-running, move to `scratch` to hide (process stays alive), move back + focus to
-show. It uses `niri msg action move-window-to-workspace --window-id … --focus …`
-and `focus-window --id …` against `niri msg --json windows`/`workspaces`.
+Niri has no scratchpad or minimize, so `bin/niri-scratch.sh` emulates one by
+parking windows on an ordinary workspace - there is no named `scratch`
+workspace in `config/niri.kdl`. The cliamp / Claude Desktop / Mistral Vibe /
+AI-window / Yazi / Linear toggles call it:
+
+- not running -> launch it;
+- on the current workspace -> stash it, focus stays put: it moves to an
+  existing *stash* (a non-current workspace on the same output holding only
+  scratch-family windows, `SCRATCH_FAMILY`), else to the trailing empty
+  workspace, which then becomes the stash - so stashed apps share one desktop;
+- anywhere else -> move it to the current workspace and focus it.
+
+It uses `niri msg action move-window-to-workspace --window-id … --focus …` and
+`focus-window --id …` against `niri msg --json windows`/`workspaces`. A new
+toggle's app-id must be added to `SCRATCH_FAMILY`.
 
 ## Scope — full parity
 
@@ -99,7 +108,8 @@ niri focus-ring + kitty palette).
 Deliberately dropped (X11/i3-only, or replaced natively): the `polybar-*` widget
 backends and `snixembed` (waybar has a native SNI tray). `arrange-displays.sh`
 opens `nwg-displays`/NiriMod instead of issuing runtime output moves (niri has
-no such IPC; outputs live in `config.kdl`). `screensaver.sh`'s mouse-move
-dismiss uses `xdotool` (X11) so it only reacts to keypresses under niri — the
-keypress dismiss works. `ai-key-manager` is an optional external repo tool, not
-installed here (the app-menu entry is guarded).
+no such IPC; outputs live in `config.kdl`). `screensaver.sh` turns on the
+terminal's mouse reporting, so moving the mouse dismisses it under niri too.
+`ai-key-manager` is installed by the post-install script's AI Tools category,
+not by this installer; without it the app-menu entry shows a notification
+saying so.

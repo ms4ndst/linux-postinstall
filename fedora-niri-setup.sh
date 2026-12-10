@@ -215,10 +215,35 @@ if ! command -v niri >/dev/null 2>&1; then
   exit 1
 fi
 
-# satty (screenshot annotator) - not always packaged; best-effort.
+# satty (screenshot annotator) - not packaged for Fedora; install the upstream
+# GitHub release binary into /usr/local/bin (the Sway rice does the same).
+# screenshot.sh falls back to a plain save+copy if this fails.
 if ! command -v satty >/dev/null 2>&1; then
-  sudo dnf install -y satty >/dev/null 2>&1 \
-    || warn "satty not available via dnf - screenshots fall back to a plain save+copy. Install satty later for annotation (github.com/gabm/Satty)."
+  case "$(uname -m)" in
+    x86_64)  __satty_arch="x86_64" ;;
+    aarch64) __satty_arch="aarch64" ;;
+    *)       __satty_arch="" ;;
+  esac
+  if [ -n "$__satty_arch" ]; then
+    log "Installing satty from its GitHub release (not packaged for Fedora)..."
+    __satty_tag=$(curl -fsSL https://api.github.com/repos/gabm/Satty/releases/latest 2>/dev/null \
+      | grep -oE '"tag_name":[[:space:]]*"v[0-9.]+"' | grep -oE 'v[0-9.]+' || true)
+    [ -z "$__satty_tag" ] && __satty_tag=v0.22.0
+    __satty_tmp="$(mktemp -d)"
+    if curl -fsSL --retry 3 --max-time 120 -o "$__satty_tmp/satty.tar.gz" \
+         "https://github.com/gabm/Satty/releases/download/${__satty_tag}/satty-${__satty_arch}-unknown-linux-gnu.tar.gz" 2>/dev/null \
+       && tar -xzf "$__satty_tmp/satty.tar.gz" -C "$__satty_tmp" 2>/dev/null \
+       && __satty_bin="$(find "$__satty_tmp" -type f -name satty | head -1)" \
+       && [ -n "$__satty_bin" ] \
+       && sudo install -m755 "$__satty_bin" /usr/local/bin/satty; then
+      log "satty installed to /usr/local/bin."
+    else
+      warn "satty install failed - screenshots fall back to a plain save+copy. Install satty later (github.com/gabm/Satty)."
+    fi
+    rm -rf "$__satty_tmp"
+  else
+    warn "satty: no prebuilt binary for $(uname -m) - screenshots fall back to a plain save+copy."
+  fi
 fi
 
 # brightnessctl's udev rules gate /sys/class/backlight writes behind the
@@ -1118,11 +1143,19 @@ systemctl --user try-restart xdg-desktop-portal-manual.service   xdg-desktop-por
 # selected-day and buttons follow the rice's hue as closely as GNOME
 # permits.
 if command -v python3 >/dev/null 2>&1; then
-  python3 - "$BORDERS_CURRENT" <<'ACCENTEOF'
+  python3 - "$BORDERS_CURRENT" "$accent" <<'ACCENTEOF'
 import colorsys, re, subprocess, sys
-borders = open(sys.argv[1], encoding="utf-8").read() if len(sys.argv) > 1 else ""
-m = re.search(r"client\.focused\s+(#[0-9a-fA-F]{6})", borders)
-accent = m.group(1) if m else "#cba6f7"
+# argv[2] is the accent the shell above already resolved from current.kdl's
+# active-color; re-parse the file (niri KDL, then sway syntax) only if missing.
+accent = sys.argv[2] if len(sys.argv) > 2 and re.fullmatch(r"#[0-9a-fA-F]{6}", sys.argv[2]) else ""
+if not accent:
+    try:
+        borders = open(sys.argv[1], encoding="utf-8").read()
+    except (IndexError, OSError):
+        borders = ""
+    m = (re.search(r'active-color\s+"(#[0-9a-fA-F]{6})"', borders)
+         or re.search(r"client\.focused\s+(#[0-9a-fA-F]{6})", borders))
+    accent = m.group(1) if m else "#cba6f7"
 r, g, b = (int(accent[i:i+2], 16) / 255 for i in (1, 3, 5))
 h, l, s = colorsys.rgb_to_hls(r, g, b)
 if s < 0.15:
@@ -1660,7 +1693,8 @@ NVIM_COLORS_DIR="$HOME/.config/nvim/colors"
 NVIM_CURRENT="$NVIM_COLORS_DIR/current.lua"
 # The active theme's name; seeded by the installer and re-written on every pick.
 CURRENT_THEME_FILE="$HOME/.config/waybar/current-theme-name"
-MARK=" "
+# Prefix of the active theme in the picker; the others get two spaces.
+MARK="● "
 
 mapfile -t THEME_DIRS < <(find "$WAYBAR_THEMES_DIR" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort)
 if [ "${#THEME_DIRS[@]}" -eq 0 ]; then
@@ -1687,7 +1721,10 @@ if [ -z "$CHOSEN" ]; then
     fi
   done
   PICKED="$(printf '%s\n' "${DISPLAY_LINES[@]}" | rofi -dmenu -i -p "Desktop Theme" -theme "$ROFI_CURRENT")"
-  CHOSEN="${PICKED#??}"
+  # Strip the exact prefix that line got (the marker or two spaces) - not a
+  # fixed character count, which broke when the two prefixes differed.
+  CHOSEN="${PICKED#"$MARK"}"
+  CHOSEN="${CHOSEN#  }"
 fi
 [ -z "$CHOSEN" ] && exit 0
 
@@ -1943,13 +1980,16 @@ RICE_EOF
 cat > "$BIN/niri-scratch.sh" <<'RICE_EOF'
 #!/usr/bin/env bash
 # Scratchpad emulation for niri. Niri has no scratchpad or minimize, so this
-# uses a dedicated named "scratch" workspace (defined in config.kdl) as the
-# hidden stash. Toggle semantics mirror the Sway rice's scratchpad toggles:
-#   - no window matching the app-id    -> run the spawn command (summon fresh)
-#   - matching window parked on scratch -> move it to the current workspace +
-#                                          focus it (show)
-#   - matching window visible elsewhere -> move it to scratch, focus stays put
-#                                          (hide, without killing it)
+# parks windows on an ordinary workspace used as a shared "stash" (there is no
+# named scratch workspace in config.kdl). Toggle semantics mirror the Sway
+# rice's scratchpad toggles:
+#   - no window matching the app-id        -> run the spawn command (summon)
+#   - matching window on another workspace -> move it to the current workspace
+#                                             + focus it (show)
+#   - matching window on THIS workspace    -> move it to the stash, focus stays
+#                                             put (hide, without killing it).
+#     The stash is a workspace on this output holding only SCRATCH_FAMILY
+#     windows, else the trailing empty one (see below).
 # Hiding to another workspace keeps the process alive (and MPRIS/IPC live), so
 # a playing cliamp or an in-progress chat is just tucked away, not lost.
 #
@@ -2749,9 +2789,22 @@ fi
 PASSWORD="$(rofi -dmenu -password -i -p "Password for $SSID" -theme "$ROFI_THEME")"
 [ -z "$PASSWORD" ] && exit 0
 
-if nmcli device wifi connect "$SSID" password "$PASSWORD" >/dev/null 2>&1; then
+# Connect WITHOUT the passphrase on nmcli's command line (any local user can
+# read /proc/<pid>/cmdline): create the profile without a secret, then hand
+# the PSK to `connection up` through passwd-file on a private fd. A profile
+# created here is removed again if the connection fails (wrong password).
+KEYMGMT=wpa-psk
+case "$SECURITY" in *WPA3*) case "$SECURITY" in *WPA1*|*WPA2*) ;; *) KEYMGMT=sae ;; esac ;; esac
+CREATED=0
+if ! nmcli -g NAME connection show 2>/dev/null | grep -Fxq -- "$SSID"; then
+  nmcli connection add type wifi con-name "$SSID" ssid "$SSID" \
+    wifi-sec.key-mgmt "$KEYMGMT" >/dev/null 2>&1 && CREATED=1
+fi
+if nmcli connection up id "$SSID" passwd-file /dev/fd/3 \
+     3<<<"802-11-wireless-security.psk:$PASSWORD" >/dev/null 2>&1; then
   notify-send "Wi-Fi" "Connected to \"$SSID\"."
 else
+  [ "$CREATED" = 1 ] && nmcli connection delete id "$SSID" >/dev/null 2>&1
   notify-send "Wi-Fi" "Failed to connect to \"$SSID\" - wrong password?"
 fi
 RICE_EOF
@@ -3181,10 +3234,16 @@ if [ ! -f "$LOGO" ]; then
   [ -s "$LOGO" ] || fastfetch --logo Fedora -s none > "$LOGO"
 fi
 
-# A plain fullscreen terminal only sees mouse movement as input if it typed
-# something into stdin (it doesn't, by default) - polling the pointer
-# position via xdotool is what actually catches "moved the mouse" as a
-# dismiss trigger, not just keypresses.
+# Mouse movement: turn on the terminal's any-motion mouse reporting (1003,
+# SGR encoding 1006), so kitty writes an escape sequence to stdin whenever
+# the pointer moves over the fullscreen window - and the keypress `read`
+# below catches it like a key. This is what works on Wayland (sway/niri),
+# where xdotool can't see the pointer. Reporting is switched off again on
+# exit. The xdotool poll stays as a fallback for X11 terminals.
+if [ -t 0 ] && [ -t 1 ]; then
+  printf '\033[?1003h\033[?1006h'
+  trap 'printf "\033[?1003l\033[?1006l"' EXIT
+fi
 mouse_pos() { xdotool getmouselocation --shell 2>/dev/null | awk -F= '/^X=/{x=$2} /^Y=/{y=$2} END{print x, y}'; }
 LAST_POS="$(mouse_pos)"
 
@@ -3768,6 +3827,9 @@ if [ "$(printf '%s' "$INPUT" | tr '[:upper:]' '[:lower:]')" = "reset" ]; then
   # pipeline against the real Fedora SVG, reusing this script's own
   # to_block_art rather than a second copy), so picking this is
   # indistinguishable from having never customized the logo at all.
+  # Empty the old logo first: otherwise, with no Fedora SVG, the fallback
+  # below sees a non-empty (custom) logo and the reset silently does nothing.
+  : >"$LOGO"
   if [ -f "$FEDORA_SVG" ]; then
     magick -background none "$FEDORA_SVG" -auto-orient \
       -alpha extract -alpha off -bordercolor black -border 1 -trim +repage \
@@ -4113,10 +4175,18 @@ ensure_trigger_access() {
 }
 
 apply() {
-  local mode="$1"
-  # 1. stop any running loop (its TERM trap restores the saved level)
+  local mode="$1" had_loop=0 lpid
+  # 1. stop any running loop (its TERM trap restores the saved level). Bash
+  # runs that trap only after the loop's current `sleep` ends, so WAIT for it
+  # to exit - reading the LED before then (save_level below) would store a
+  # mid-ramp brightness as the user's level. The level file already holds
+  # the real level while a loop runs, so it isn't re-saved afterwards.
   if [ -f "$PIDFILE" ]; then
-    kill "$(cat "$PIDFILE")" 2>/dev/null
+    lpid=$(cat "$PIDFILE" 2>/dev/null)
+    if [ -n "$lpid" ] && kill "$lpid" 2>/dev/null; then
+      had_loop=1
+      for _ in $(seq 1 60); do kill -0 "$lpid" 2>/dev/null || break; sleep 0.05; done
+    fi
     rm -f "$PIDFILE"
   fi
   # 2. release a kernel trigger we may have set
@@ -4147,7 +4217,7 @@ EOF
   # 4. start the mode
   case "$mode" in
     breathe|caffeine)
-      save_level
+      [ "$had_loop" = 1 ] || save_level
       setsid "$0" --loop "$mode" >/dev/null 2>&1 < /dev/null &
       echo $! > "$PIDFILE"
       ;;
@@ -4164,7 +4234,7 @@ EOF
       if ! grep -qw -- "$trig" "$LED/trigger"; then
         return 3
       fi
-      save_level
+      [ "$had_loop" = 1 ] || save_level
       printf '%s\n' "$trig" > "$LED/trigger" 2>/dev/null || return 2
       ;;
   esac
@@ -5349,16 +5419,30 @@ echo "Palette: base=$BASE text/fg=$FG accent=$ACCENT (~$ACCENT_NAME)   font='$FO
 # Mirrors swaybg-restore.sh, including its "a newer azote pick overrides an
 # older saved pick" rule - so --wallpaper tracks what you actually set in Azote.
 resolve_wallpaper() {
-  local cfg="$HOME/.config/niri" saved azote img
-  saved="$cfg/wallpaper-saved"
-  azote="$HOME/.local/share/azote/swaybg.json"
-  img=""
-  [ -f "$saved" ] && img=$(cat "$saved" 2>/dev/null)
-  if [ -n "$img" ] && [ -f "$img" ]; then
-    [ -f "$azote" ] && [ "$azote" -nt "$saved" ] && img=""   # newer azote wins
-  else
-    img=""
-  fi
+  # Same sources and rule as swaybg-restore.sh: the NEWEST (by mtime) of the
+  # rofi picker's wallpaper-saved, azote's ~/.azotebg (where azote writes its
+  # latest pick) and azote's older swaybg.json; first image found wins (GDM
+  # has one background, not one per output).
+  local cfg="$HOME/.config/niri" saved="$HOME/.config/niri/wallpaper-saved"
+  local azotebg="$HOME/.azotebg" azote="$HOME/.local/share/azote/swaybg.json"
+  local newest="" newest_t=0 f t img="" line
+  for f in "$saved" "$azotebg" "$azote"; do
+    [ -e "$f" ] || continue
+    t=$(stat -c %Y "$f" 2>/dev/null) || continue
+    [ "$t" -gt "$newest_t" ] && { newest_t=$t; newest=$f; }
+  done
+  case "$newest" in
+    "$saved") img=$(cat "$saved" 2>/dev/null) ;;
+    "$azotebg")
+      while IFS= read -r line; do
+        case "$line" in *swaybg*-i*) ;; *) continue ;; esac
+        img=$(sed -n 's/.*-i "\([^"]*\)".*/\1/p' <<<"$line")
+        [ -z "$img" ] && img=$(sed -n "s/.*-i '\\([^']*\\)'.*/\\1/p" <<<"$line")
+        [ -n "$img" ] && [ -f "$img" ] && break
+        img=""
+      done < "$azotebg" ;;
+  esac
+  [ -n "$img" ] && [ -f "$img" ] || img=""
   if [ -z "$img" ] && [ -f "$azote" ] && command -v jq >/dev/null 2>&1; then
     img=$(jq -r 'first(.[] | select(.path) | .path) // empty' "$azote" 2>/dev/null)
     [ -n "$img" ] && [ -f "$img" ] || img=""
@@ -5764,7 +5848,7 @@ COMMANDS=(
   "kitty --class SpeedTest -o background_opacity=1 -e ~/.local/bin/speedtest.py"
   "~/.local/bin/set-window-opacity.sh"
   "kitty --class AppMenuTask -e ~/.local/bin/set-ai-window-folder.sh"
-  "if [ -x ~/.local/bin/ai-key-manager ]; then ~/.local/bin/ai-key-manager; else ai-key-manager; fi"
+  "if [ -x ~/.local/bin/ai-key-manager ]; then ~/.local/bin/ai-key-manager; elif command -v ai-key-manager >/dev/null 2>&1; then ai-key-manager; else notify-send 'AI API Keys' 'ai-key-manager is not installed - run the post-install script and pick the AI Tools category.'; fi"
   "~/.local/bin/caffeine-toggle.sh"
   "~/.local/bin/dnd-toggle.sh"
   "~/.local/bin/cliamp-toggle.sh"
@@ -6073,9 +6157,20 @@ def find_due(sources, now):
             trigger_prop = va.get_first_property(ICalGLib.PropertyKind.TRIGGER_PROPERTY)
             if trigger_prop:
                 trig = trigger_prop.get_trigger()
-                dur = trig.get_duration()
-                if dur:
-                    notify_at = start_ts + dur.as_int()
+                notify_at = None
+                abs_time = trig.get_time()
+                if abs_time is not None and not abs_time.is_null_time():
+                    # TRIGGER;VALUE=DATE-TIME - an absolute alarm time. Its
+                    # duration is a null-but-truthy 0, which used to fire it
+                    # at the event's start instead.
+                    notify_at = floating_safe_as_timet(abs_time)
+                else:
+                    dur = trig.get_duration()
+                    if dur is not None and not dur.is_null_duration():
+                        rel = trigger_prop.get_first_parameter(ICalGLib.ParameterKind.RELATED_PARAMETER)
+                        base = end_ts if rel is not None and rel.get_related() == ICalGLib.ParameterRelated.END else start_ts
+                        notify_at = base + dur.as_int()
+                if notify_at is not None:
                     if notify_at <= now and (now - notify_at <= LOOKBACK or end_ts > now):
                         key = f"{uid}:{int(start_ts)}:{idx}"
                         summary_prop = icalcomp.get_first_property(ICalGLib.PropertyKind.SUMMARY_PROPERTY)
@@ -6754,11 +6849,11 @@ def adapt_config(cfg, name):
     if isinstance(cfg.get("mpris"), dict):
         cfg["mpris"]["interval"] = 1
 
-    # 3f. custom/weather: clicking the bar's weather widget opens the full
-    #     wttr.in 3-day forecast in a floating, theme-colored kitty (the sway
-    #     config has the WeatherFloat floating rule). Same wttr.in source the
-    #     wttrbar widget already uses, just the whole report instead of today's
-    #     temperature.
+    # 3f. custom/weather: clicking the bar's weather widget opens a full
+    #     3-day forecast (wttr.in-style art rendered from open-meteo data) in
+    #     a floating, theme-colored kitty (the sway config has the
+    #     WeatherFloat floating rule). Same source and location as the
+    #     wttrbar shim behind the widget.
     wx = cfg.get("custom/weather")
     if isinstance(wx, dict):
         wx["on-click"] = "~/.local/bin/weather-float.sh"

@@ -247,11 +247,19 @@ systemctl --user try-restart xdg-desktop-portal-manual.service   xdg-desktop-por
 # selected-day and buttons follow the rice's hue as closely as GNOME
 # permits.
 if command -v python3 >/dev/null 2>&1; then
-  python3 - "$BORDERS_CURRENT" <<'ACCENTEOF'
+  python3 - "$BORDERS_CURRENT" "$accent" <<'ACCENTEOF'
 import colorsys, re, subprocess, sys
-borders = open(sys.argv[1], encoding="utf-8").read() if len(sys.argv) > 1 else ""
-m = re.search(r"client\.focused\s+(#[0-9a-fA-F]{6})", borders)
-accent = m.group(1) if m else "#cba6f7"
+# argv[2] is the accent the shell above already resolved from current.kdl's
+# active-color; re-parse the file (niri KDL, then sway syntax) only if missing.
+accent = sys.argv[2] if len(sys.argv) > 2 and re.fullmatch(r"#[0-9a-fA-F]{6}", sys.argv[2]) else ""
+if not accent:
+    try:
+        borders = open(sys.argv[1], encoding="utf-8").read()
+    except (IndexError, OSError):
+        borders = ""
+    m = (re.search(r'active-color\s+"(#[0-9a-fA-F]{6})"', borders)
+         or re.search(r"client\.focused\s+(#[0-9a-fA-F]{6})", borders))
+    accent = m.group(1) if m else "#cba6f7"
 r, g, b = (int(accent[i:i+2], 16) / 255 for i in (1, 3, 5))
 h, l, s = colorsys.rgb_to_hls(r, g, b)
 if s < 0.15:

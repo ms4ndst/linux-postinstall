@@ -90,8 +90,21 @@ fi
 PASSWORD="$(rofi -dmenu -password -i -p "Password for $SSID" -theme "$ROFI_THEME")"
 [ -z "$PASSWORD" ] && exit 0
 
-if nmcli device wifi connect "$SSID" password "$PASSWORD" >/dev/null 2>&1; then
+# Connect WITHOUT the passphrase on nmcli's command line (any local user can
+# read /proc/<pid>/cmdline): create the profile without a secret, then hand
+# the PSK to `connection up` through passwd-file on a private fd. A profile
+# created here is removed again if the connection fails (wrong password).
+KEYMGMT=wpa-psk
+case "$SECURITY" in *WPA3*) case "$SECURITY" in *WPA1*|*WPA2*) ;; *) KEYMGMT=sae ;; esac ;; esac
+CREATED=0
+if ! nmcli -g NAME connection show 2>/dev/null | grep -Fxq -- "$SSID"; then
+  nmcli connection add type wifi con-name "$SSID" ssid "$SSID" \
+    wifi-sec.key-mgmt "$KEYMGMT" >/dev/null 2>&1 && CREATED=1
+fi
+if nmcli connection up id "$SSID" passwd-file /dev/fd/3 \
+     3<<<"802-11-wireless-security.psk:$PASSWORD" >/dev/null 2>&1; then
   notify-send "Wi-Fi" "Connected to \"$SSID\"."
 else
+  [ "$CREATED" = 1 ] && nmcli connection delete id "$SSID" >/dev/null 2>&1
   notify-send "Wi-Fi" "Failed to connect to \"$SSID\" - wrong password?"
 fi

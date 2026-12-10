@@ -48,10 +48,16 @@ if [ ! -f "$LOGO" ]; then
   [ -s "$LOGO" ] || fastfetch --logo Fedora -s none > "$LOGO"
 fi
 
-# A plain fullscreen terminal only sees mouse movement as input if it typed
-# something into stdin (it doesn't, by default) - polling the pointer
-# position via xdotool is what actually catches "moved the mouse" as a
-# dismiss trigger, not just keypresses.
+# Mouse movement: turn on the terminal's any-motion mouse reporting (1003,
+# SGR encoding 1006), so kitty writes an escape sequence to stdin whenever
+# the pointer moves over the fullscreen window - and the keypress `read`
+# below catches it like a key. This is what works on Wayland (sway/niri),
+# where xdotool can't see the pointer. Reporting is switched off again on
+# exit. The xdotool poll stays as a fallback for X11 terminals.
+if [ -t 0 ] && [ -t 1 ]; then
+  printf '\033[?1003h\033[?1006h'
+  trap 'printf "\033[?1003l\033[?1006l"' EXIT
+fi
 mouse_pos() { xdotool getmouselocation --shell 2>/dev/null | awk -F= '/^X=/{x=$2} /^Y=/{y=$2} END{print x, y}'; }
 LAST_POS="$(mouse_pos)"
 

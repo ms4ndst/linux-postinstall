@@ -13217,9 +13217,20 @@ def find_due(sources, now):
             trigger_prop = va.get_first_property(ICalGLib.PropertyKind.TRIGGER_PROPERTY)
             if trigger_prop:
                 trig = trigger_prop.get_trigger()
-                dur = trig.get_duration()
-                if dur:
-                    notify_at = start_ts + dur.as_int()
+                notify_at = None
+                abs_time = trig.get_time()
+                if abs_time is not None and not abs_time.is_null_time():
+                    # TRIGGER;VALUE=DATE-TIME - an absolute alarm time. Its
+                    # duration is a null-but-truthy 0, which used to fire it
+                    # at the event's start instead.
+                    notify_at = floating_safe_as_timet(abs_time)
+                else:
+                    dur = trig.get_duration()
+                    if dur is not None and not dur.is_null_duration():
+                        rel = trigger_prop.get_first_parameter(ICalGLib.ParameterKind.RELATED_PARAMETER)
+                        base = end_ts if rel is not None and rel.get_related() == ICalGLib.ParameterRelated.END else start_ts
+                        notify_at = base + dur.as_int()
+                if notify_at is not None:
                     if notify_at <= now and (now - notify_at <= LOOKBACK or end_ts > now):
                         key = f"{uid}:{int(start_ts)}:{idx}"
                         summary_prop = icalcomp.get_first_property(ICalGLib.PropertyKind.SUMMARY_PROPERTY)
@@ -36863,19 +36874,23 @@ esac
 GH0STZK_EOF
 cat > "$GZ_BIN/target" <<'GH0STZK_EOF'
 #!/usr/bin/env bash
-
-FILE=/tmp/target
+# Per-user file (was a fixed, world-shared /tmp/target another local user
+# could pre-create). Polybar parses %{...} action tags in this module's
+# output, so they are stripped: file content must never become a clickable
+# command.
+FILE="${XDG_RUNTIME_DIR:-$HOME/.cache}/polybar-target"
 
 if [ $# -eq 0 ]; then
-	if [ -e "$FILE" ]; then
-		cat $FILE
+	if [ -f "$FILE" ]; then
+		head -c 200 "$FILE" | tr -d '\n' | sed 's/%{[^}]*}//g; s/%{//g'
+		echo
 	else
 		printf "No Target"
 	fi
 elif [ "$1" = "reset" ]; then
-	rm /tmp/target
+	rm -f "$FILE"
 else
-	echo "$1" > $FILE
+	printf '%s\n' "$1" > "$FILE"
 fi
 GH0STZK_EOF
 cat > "$GZ_BIN/bluetooth-polybar.sh" <<'GH0STZK_EOF'
@@ -50850,9 +50865,22 @@ fi
 PASSWORD="$(rofi -dmenu -password -i -p "Password for $SSID" -theme "$ROFI_THEME")"
 [ -z "$PASSWORD" ] && exit 0
 
-if nmcli device wifi connect "$SSID" password "$PASSWORD" >/dev/null 2>&1; then
+# Connect WITHOUT the passphrase on nmcli's command line (any local user can
+# read /proc/<pid>/cmdline): create the profile without a secret, then hand
+# the PSK to `connection up` through passwd-file on a private fd. A profile
+# created here is removed again if the connection fails (wrong password).
+KEYMGMT=wpa-psk
+case "$SECURITY" in *WPA3*) case "$SECURITY" in *WPA1*|*WPA2*) ;; *) KEYMGMT=sae ;; esac ;; esac
+CREATED=0
+if ! nmcli -g NAME connection show 2>/dev/null | grep -Fxq -- "$SSID"; then
+  nmcli connection add type wifi con-name "$SSID" ssid "$SSID" \
+    wifi-sec.key-mgmt "$KEYMGMT" >/dev/null 2>&1 && CREATED=1
+fi
+if nmcli connection up id "$SSID" passwd-file /dev/fd/3 \
+     3<<<"802-11-wireless-security.psk:$PASSWORD" >/dev/null 2>&1; then
   notify-send "Wi-Fi" "Connected to \"$SSID\"."
 else
+  [ "$CREATED" = 1 ] && nmcli connection delete id "$SSID" >/dev/null 2>&1
   notify-send "Wi-Fi" "Failed to connect to \"$SSID\" - wrong password?"
 fi
 EOF
@@ -51132,7 +51160,8 @@ if [ -z "$CHOSEN" ]; then
   # Strip the leading marker-or-indent (both exactly 2 characters: check
   # icon + space, or two plain spaces) back off before using the selection
   # as a real theme name.
-  CHOSEN="${PICKED#??}"
+  CHOSEN="${PICKED#"$MARK"}"   # exact prefix, not a locale-dependent char count
+  CHOSEN="${CHOSEN#  }"
 fi
 [ -z "$CHOSEN" ] && exit 0
 
@@ -51418,10 +51447,11 @@ XCURSOR_THEME=$CHOSEN
 XCURSOR_SIZE=24
 CONF
 
-cat > "$HOME/.Xresources" <<RES
-Xcursor.theme: $CHOSEN
-Xcursor.size: 24
-RES
+# Replace only the Xcursor lines - ~/.Xresources may hold the user's own
+# settings (Xft.dpi, xterm/URxvt...), so never truncate it.
+touch "$HOME/.Xresources"
+sed -i '/^Xcursor\.\(theme\|size\):/d' "$HOME/.Xresources"
+printf 'Xcursor.theme: %s\nXcursor.size: 24\n' "$CHOSEN" >> "$HOME/.Xresources"
 xrdb -merge "$HOME/.Xresources"
 
 for gtk_settings in "$HOME/.config/gtk-3.0/settings.ini" "$HOME/.config/gtk-4.0/settings.ini"; do
@@ -51571,7 +51601,7 @@ COMMANDS=(
   "kitty --class AppMenuTask -e ~/.local/bin/set-screensaver-text.sh"
   "kitty --class Screensaver -e ~/.local/bin/screensaver.sh"
   "kitty --class AppMenuTask -e ~/.local/bin/set-ai-window-folder.sh"
-  "if [ -x ~/.local/bin/ai-key-manager ]; then ~/.local/bin/ai-key-manager; else ai-key-manager; fi"
+  "if [ -x ~/.local/bin/ai-key-manager ]; then ~/.local/bin/ai-key-manager; elif command -v ai-key-manager >/dev/null 2>&1; then ai-key-manager; else notify-send 'AI API Keys' 'ai-key-manager is not installed - run the post-install script and pick the AI Tools category.'; fi"
   "~/.local/bin/caffeine-toggle.sh"
   "~/.local/bin/dnd-toggle.sh"
   "~/.local/bin/cliamp-toggle.sh"
@@ -51695,6 +51725,12 @@ if [ -z "$current_ws" ]; then
   # --workdir` is its own documented flag for this, not a plain `cd`
   # before exec, so it's scoped correctly regardless of shell/rc.
   workdir="$(cat "$HOME/.config/ai-window/workdir" 2>/dev/null || echo "$HOME")"
+  # vibe isn't installed by this rice (the post-install script's AI Tools
+  # category does it) - say so instead of a kitty that dies immediately.
+  if ! command -v vibe >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/vibe" ]; then
+    notify-send "AI window" "Mistral Vibe (vibe) is not installed - run the post-install script and pick the AI Tools category."
+    exit 1
+  fi
   exec kitty --class AIVibe -e vibe --workdir "$workdir"
 elif [ "$current_ws" = "__i3_scratch" ]; then
   i3-msg "[con_mark=\"$mark\"] scratchpad show" >/dev/null
@@ -51732,6 +51768,10 @@ walk(t)
 ")
 
 if [ -z "$current_ws" ]; then
+  if ! command -v claude-desktop-unofficial >/dev/null 2>&1; then
+    notify-send "Claude Desktop" "claude-desktop-unofficial is not installed - run the post-install script and pick the AI Tools category."
+    exit 1
+  fi
   exec claude-desktop-unofficial
 elif [ "$current_ws" = "__i3_scratch" ]; then
   i3-msg "[con_mark=\"$mark\"] scratchpad show" >/dev/null
@@ -51778,6 +51818,17 @@ if [ -z "$current_ws" ]; then
         --no-first-run --no-default-browser-check --app="$url"
     fi
   done
+  # Flatpak browsers (the post-install Browsers category installs several as
+  # Flatpaks, with no binary on PATH). The profile must live inside the
+  # sandbox's own data dir.
+  if command -v flatpak >/dev/null 2>&1; then
+    for id in com.google.Chrome org.chromium.Chromium com.brave.Browser com.microsoft.Edge com.vivaldi.Vivaldi; do
+      if flatpak info "$id" >/dev/null 2>&1; then
+        exec flatpak run "$id" --user-data-dir="$HOME/.var/app/$id/data/mistral-vibe-app" \
+          --class=MistralVibe --no-first-run --no-default-browser-check --app="$url"
+      fi
+    done
+  fi
   notify-send "Mistral Vibe" "Needs a Chromium-based browser (Chrome, Chromium, Brave, Edge or Vivaldi) - install one from the post-install script's Browsers category."
 elif [ "$current_ws" = "__i3_scratch" ]; then
   i3-msg "[con_mark=\"$mark\"] scratchpad show" >/dev/null
@@ -51893,10 +51944,11 @@ mkdir -p "$HOME/.icons"
 for qvariant in Qogir Qogir-Dark Qogir-Manjaro Qogir-Manjaro-Dark Qogir-Ubuntu Qogir-Ubuntu-Dark; do
   [ -d "$HOME/.local/share/icons/$qvariant" ] && ln -sfn "$HOME/.local/share/icons/$qvariant" "$HOME/.icons/$qvariant"
 done
-cat > "$HOME/.Xresources" <<EOF
-Xcursor.theme: $CURSOR_THEME_NAME
-Xcursor.size: 24
-EOF
+# Replace only the Xcursor lines - keep any of the user's own resources
+# (Xft.dpi, xterm/URxvt...) instead of truncating the file.
+touch "$HOME/.Xresources"
+sed -i '/^Xcursor\.\(theme\|size\):/d' "$HOME/.Xresources"
+printf 'Xcursor.theme: %s\nXcursor.size: 24\n' "$CURSOR_THEME_NAME" >> "$HOME/.Xresources"
 
 mkdir -p "$CONF/gtk-3.0" "$CONF/gtk-4.0"
 for gtk_settings in "$CONF/gtk-3.0/settings.ini" "$CONF/gtk-4.0/settings.ini"; do
@@ -52101,7 +52153,9 @@ cat <<'EOF'
 
  Cheat sheet (Mod = Super/Windows key):
    Mod+Return        open kitty
-   Mod+d             app launcher (rofi)
+   Mod+space         app launcher (rofi)
+   Mod+shift+space   run a command (rofi)
+   Mod+i             keybinding cheat sheet (all binds)
    Mod+e             file manager (pcmanfm)
    Mod+shift+w       wallpaper picker (nitrogen)
    Mod+l             lock screen
@@ -52111,7 +52165,7 @@ cat <<'EOF'
    Mod+shift+g       colorpicker (click a pixel, hex copied to clipboard)
    Mod+shift+q       close focused window
    Mod+f             fullscreen toggle
-   Mod+shift+space   floating toggle
+   Mod+shift+f       floating toggle
    Mod+1..9          switch workspace
    Mod+shift+1..9    move window to workspace
    Mod+h/j/k/l-ish   focus (h/j/k/; — see config)

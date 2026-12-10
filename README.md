@@ -140,7 +140,7 @@ Beyond just installing packages, after each category finishes it can also **crea
 | **Version Detection**         | Detects the running release at startup via `/etc/os-release`, warns/prompts on anything unsupported |
 | **dnf5 Front-End**             | Uses plain `dnf` (dnf5 is Fedora 41+'s default) — no alternate front-end to bootstrap |
 | **Catppuccin-Themed Output**  | Palette, menus and logging, auto-disabled for non-TTY / `NO_COLOR`                              |
-| **Interactive Menu**          | Text-based menu with 28 categories, plus Creative Suite, Security, GUI Tweaks, Browsers, Communication, Drivers & Extra Repos, and Printers sub-menus |
+| **Interactive Menu**          | Text-based menu with 31 categories, plus Creative Suite, Security, GUI Tweaks, Browsers, Communication, Drivers & Extra Repos, and Printers sub-menus |
 | **GNOME App-Folder Creation** | `rpm -ql`-based `.desktop` resolution                                                           |
 | **RPM Fusion Bootstrap**       | Enables free + nonfree repos and Cisco OpenH264 automatically on first run                       |
 | **NVIDIA Driver Support**      | Opt-in `akmod-nvidia` + CUDA install with build-status polling and Secure Boot detection |
@@ -154,7 +154,7 @@ Beyond just installing packages, after each category finishes it can also **crea
 
 #### Fedora Statistics
 
-- **Main Menu Categories:** 28 (plus Creative Suite, Security, GUI Tweaks, Browsers, Communication, Drivers & Extra Repos, and Printers sub-menus)
+- **Main Menu Categories:** 31 (plus Creative Suite, Security, GUI Tweaks, Browsers, Communication, Drivers & Extra Repos, and Printers sub-menus)
 - **Package Front-End:** dnf5 (Fedora 41+'s default `dnf`)
 - **Third-Party/Vendor Repos:** Brave, Vivaldi, Google Chrome, Microsoft Edge, LibreWolf, TeamViewer, 1Password, Cursor, Slack, VS Code, Sublime Text, Microsoft Azure CLI, Microsoft Teams (teams-for-linux) — all real vendor `dnf`/yum repos
 - **RPM Fusion-Native Apps:** Steam, Discord, Telegram Desktop
@@ -204,9 +204,9 @@ sudo ./post-install-fedora.sh
 
 ```bash
 sudo ./post-install-fedora.sh
-# Select: 2 (Code Editors)   -> optionally create a "Code Editors" app folder
-# Select: 3 (Python)
-# Select: 4 (Web Development)
+# Select: 8 (Code Editors)   -> optionally create a "Code Editors" app folder
+# Select: 9 (Python)
+# Select: 10 (Web Development)
 # Press 0 to exit
 ```
 
@@ -222,7 +222,7 @@ sudo ./post-install-fedora.sh
 
 ```bash
 sudo ./post-install-fedora.sh
-# Select: 13 (Containers & VMs)
+# Select: 23 (Containers & VMs)
 # -> installs moby-engine/podman/Incus, KVM/QEMU + virt-manager/GNOME Boxes, and Cockpit
 ```
 
@@ -230,7 +230,7 @@ sudo ./post-install-fedora.sh
 
 ```bash
 sudo ./post-install-fedora.sh
-# Select: 28 (Drivers & Extra Repos) -> 1 (NVIDIA Proprietary Driver)
+# Select: 2 (Drivers & Extra Repos) -> 1 (NVIDIA Proprietary Driver)
 # Select: C (EVERYTHING)
 # Wait for completion (potentially a few hours)
 ```
@@ -448,7 +448,7 @@ Almost entirely package-manager-agnostic tools (vendor curl-installer scripts, n
 
 #### Fedora: GUI Tweaks
 
-Option `19` has its own sub-menu: **All GUI Tweaks**, **Icon Sets**, **Themes**, **Cursor Themes**, **Nerd Fonts**, **Chris Titus mybash**, **GUI Tools**, **GNOME Shell Extensions**. **Themes** opens a further sub-menu so you can pick a single theme instead of installing all of them.
+Option `25` has its own sub-menu: **All GUI Tweaks**, **Icon Sets**, **Themes**, **Cursor Themes**, **Nerd Fonts**, **Chris Titus mybash**, **GUI Tools**, **GNOME Shell Extensions**. **Themes** opens a further sub-menu so you can pick a single theme instead of installing all of them.
 
 **Icon Sets:**
 
@@ -478,7 +478,7 @@ Option `19` has its own sub-menu: **All GUI Tweaks**, **Icon Sets**, **Themes**,
 
 #### Fedora: Security Tools
 
-Option `22` opens a two-variant sub-menu (Full / Defensive-only). **Caveat flagged more prominently here than other categories**: several classic pentest tools have historically been thin or absent in Fedora's own repos — expect more "Not in repos" skips here than elsewhere. Real GUI tools (`firewall-config`, `keepassxc`) get folder icons.
+Option `27` opens a two-variant sub-menu (Full / Defensive-only). **Caveat flagged more prominently here than other categories**: several classic pentest tools have historically been thin or absent in Fedora's own repos — expect more "Not in repos" skips here than elsewhere. Real GUI tools (`firewall-config`, `keepassxc`) get folder icons.
 
 **Firewall:** uses `firewalld` + `firewall-config` — Fedora's own default firewall manager (firewalld fills the role `ufw` plays on other distros).
 
@@ -514,7 +514,7 @@ Package sets follow a Full/Defensive split: network scanning (`nmap`, `masscan`,
 
 #### Fedora: Browsers
 
-Option `26` opens an All/individual sub-menu:
+Option `30` opens an All/individual sub-menu:
 
 | Browser | Source |
 |---------|--------|
@@ -530,7 +530,7 @@ Option `26` opens an All/individual sub-menu:
 
 #### Fedora: Communication
 
-Option `27` opens a 5-item sub-menu (**Zoom is not included** — dropped entirely per explicit request during development):
+Option `31` opens a 5-item sub-menu (**Zoom is not included** — dropped entirely per explicit request during development):
 
 | App | Source |
 |-----|--------|
@@ -775,9 +775,10 @@ Keybinds are the i3 rice's set with sway realities applied — see [Sway Keybind
 | `Mod+b` | Split horizontal (for next window) |
 | `Mod+c` | Toggle caffeine (inhibit screen-lock/sleep) |
 | `Mod+shift+c` | Reload Sway |
-| `Mod+e` | File manager (`pcmanfm`) |
+| `Mod+e` | File manager (Strata) |
 | `Mod+shift+e` | Exit Sway (swaynag confirmation) |
 | `Mod+Escape` | Block-art screensaver, on demand |
+| `Mod+shift+Escape` | Set the screensaver / idle-lock timeout |
 | `Mod+f` | Fullscreen toggle |
 | `Mod+shift+f` | Floating toggle |
 | `Mod+shift+g` | Colorpicker — click any on-screen pixel, its hex color is copied to the clipboard |
@@ -837,7 +838,7 @@ Edit `sway-build/bin/*.sh` (the `~/.local/bin` helpers), `hancore-theme-gen.py` 
 ### ⚠️ Sway Script Known Limitations
 
 - **swaylock-effects is swaylock 1.7-era:** the maintained fork ([jirutka/swaylock-effects](https://github.com/jirutka/swaylock-effects), Dec 2023) that provides the live clock trails Fedora's swaylock 1.8.6 by two years; the installer builds it into `/usr/local` (the Fedora package stays untouched underneath, remove with `sudo rm /usr/local/bin/swaylock*`), and lock.sh falls back to plain 1.8.6 automatically if the build fails. The fork also has no separate clock color - the clock renders in the config's text color rather than the preview's lavender.
-- **tuned-ppd conflict:** Fedora's `tuned-ppd` conflicts with `power-profiles-daemon` (the bar's power-profile widget backend). The install is best-effort: with tuned-ppd in place the widget stays inert; swap the packages manually to enable it.
+- **Power profiles:** the bar's power-profile widget works with either `power-profiles-daemon` or Fedora's `tuned-ppd` (both provide the same D-Bus API). The installer adds `power-profiles-daemon` only when neither is installed, since the two conflict.
 - **libadwaita apps** (gnome-calendar and every GNOME 47+ app) deliberately block theme CSS. The rice maps the active theme's accent hue to GNOME's closest preset accent color plus `prefer-dark` — as far as GNOME permits.
 - **GTK3 vs GTK4 rounding:** the generated GTK4 themes drop `@keyframes`-style rules that abort GTK3 sheets, so a few animated accents are GTK4-only.
 - **Screenshots are Wayland-native:** by default the `Print` key uses slurp + grim (+ satty for annotation). Flameshot is X11-oriented and does not capture on sway, so it is not installed or bound at all. The App Menu's **Screenshot Tool** item switches the `Print` key to **Greenshot for Linux** instead — offered only when greenshot is installed (the post-install scripts build it from source) and remembered in `~/.config/sway/screenshot-tool`.
@@ -1453,7 +1454,7 @@ Items marked 🖥️ open in their own small floating kitty window because they 
 | **Internet Speed Test** | Opens a terminal speed-test app (`speedtest.py`). It uses the Ookla CLI by default, and you accept Ookla's EULA inside the app. Cloudflare is available as an alternative engine. | ✅ | ✅ | — |
 | **Set Window Transparency** | Set the opacity of all windows in percent (100 = opaque). Existing windows change immediately. | ✅ | ✅ | — |
 | **Set AI Window Folder** 🖥️ | Set the folder the Mistral Vibe CLI starts in the next time `Mod+A` opens a new AI window. The prompt is pre-filled and has tab completion. | ✅ | ✅ | ✅ |
-| **AI API Keys** | Store, test or remove your Anthropic and Mistral API keys (`ai-key-manager`). Keys are kept in the GNOME Keyring, never on disk or on the command line. | ✅ | ✅ | ✅ |
+| **AI API Keys** | Store, test or remove your Anthropic and Mistral API keys (`ai-key-manager`). Keys are kept in the GNOME Keyring, never on disk or on the command line. Needs the post-install script's **AI Tools** category; without it the entry just says so. | ✅ | ✅ | ✅ |
 | **Toggle Caffeine** | Keep the screen awake. It stops the idle blank and lock, and blocks suspend, including on lid close. Toggle it again to turn it off. | ✅ | ✅ | ✅ |
 | **Toggle Do Not Disturb** | Pause or resume dunst notifications. | ✅ | ✅ | ✅ |
 | **Music Player** | Show or hide the floating CLIamp music player. Hiding it doesn't stop playback. | ✅ | ✅ | ✅ |

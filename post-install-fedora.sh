@@ -1818,8 +1818,14 @@ for rel in d.get("Releases", []):
         FAILED_PACKAGES+=("$rpmname"); ((TOTAL_FAILED++)); rm -rf "$tmpd"
         log WARNING "$label download failed - get it from https://proton.me"; return 1
     fi
-    # Refuse to install on a SHA512 mismatch (Proton always publishes one).
-    if [ -n "$sha" ] && ! echo "$sha  $tmpd/proton.rpm" | sha512sum --check --status; then
+    # Refuse to install without a valid SHA512 match. Proton always publishes
+    # one, so a missing/malformed checksum means version.json changed shape or
+    # was tampered with - fail closed instead of installing an unchecked RPM.
+    if ! [[ $sha =~ ^[0-9a-fA-F]{128}$ ]]; then
+        FAILED_PACKAGES+=("$rpmname"); ((TOTAL_FAILED++)); rm -rf "$tmpd"
+        log ERROR "$label: Proton published no usable SHA512 - refusing to install unverified (get it from https://proton.me)"; return 1
+    fi
+    if ! echo "$sha  $tmpd/proton.rpm" | sha512sum --check --status; then
         FAILED_PACKAGES+=("$rpmname"); ((TOTAL_FAILED++)); rm -rf "$tmpd"
         log ERROR "$label checksum mismatch - refusing to install"; return 1
     fi
@@ -2048,7 +2054,10 @@ set_key() {
   local svc=$1 key code
   key=$(zenity --password --title="$TITLE — $(label "$svc")" 2>/dev/null) || return
   key=$(printf '%s' "$key" | tr -d '[:space:]')
-  [[ -n $key ]] || { die "Empty key — nothing stored."; }
+  if [[ -z $key ]]; then   # back to the list, don't quit the whole manager
+    zenity --error --title="$TITLE" --width=360 --text="Empty key — nothing stored." 2>/dev/null
+    return
+  fi
 
   # Sanity check: catches the "typed my login password" mistake.
   if [[ $svc == anthropic && $key != sk-ant-* ]]; then
@@ -2089,8 +2098,12 @@ remove_key() {
   local svc=$1
   zenity --question --title="$TITLE" --width=320 \
     --text="Remove the stored $(label "$svc") key?" 2>/dev/null || return
-  secret-tool clear service "$svc"
-  zenity --info --title="$TITLE" --width=300 --text="$(label "$svc") key removed." 2>/dev/null
+  if secret-tool clear service "$svc"; then
+    zenity --info --title="$TITLE" --width=300 --text="$(label "$svc") key removed." 2>/dev/null
+  else
+    zenity --error --title="$TITLE" --width=360 \
+      --text="Could not remove the $(label "$svc") key - is the login keyring unlocked?\nIt is still stored." 2>/dev/null
+  fi
 }
 
 while :; do
@@ -3054,6 +3067,10 @@ install_security_tools() {
     # IS the native answer here, with firewall-config as its GUI.
     batch_install "Security - Firewall & Privacy" \
         firewalld firewall-config openvpn wireguard-tools proxychains-ng torsocks keepassxc ettercap
+
+    # "Full" = pentest + defensive: also the daemons/config the Defensive
+    # option sets up (clamd + freshclam + on-access, suricata, auditd).
+    install_security_defensive
 }
 
 install_security_defensive() {

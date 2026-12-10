@@ -346,9 +346,6 @@ fi
 # wifi/volume/bluetooth widgets replace that display, but the underlying
 # packages (NetworkManager, PulseAudio, bluetoothd, umount automation) still
 # need to be present. udiskie IS autostarted, just in --tray mode.
-#
-# vala/gtk3-devel/libdbusmenu(-gtk3)-devel are build-only dependencies for
-# snixembed (section 6e below) - not runtime deps of anything else here.
 
 # brightnessctl's udev rules gate /sys/class/backlight writes behind the
 # "video" group - without this, the brightness keys below silently no-op.
@@ -447,18 +444,23 @@ if ! command -v gammastep >/dev/null 2>&1 && [ ! -x /usr/local/bin/gammastep ]; 
   # ("missing dependencies for Wayland method"), not a silent backend-disable.
   # (wayland-protocols is NOT needed - gammastep bundles its own wlr-gamma-control
   # protocol XML and configure.ac never pkg-checks for it.)
+  # Built WITH the geoclue2 location provider (needs only glib/gio at build
+  # time), like Fedora's package; without it, and with no lat/lon in
+  # ~/.config/gammastep/config.ini, gammastep just exits at startup.
   om_build_deps make gcc glibc-devel pkgconf autoconf automake libtool gettext intltool \
     'pkgconfig(x11)' 'pkgconfig(xcb)' 'pkgconfig(xcb-randr)' 'pkgconfig(xxf86vm)' 'pkgconfig(libdrm)' \
     'pkgconfig(glib-2.0)' 'pkgconfig(gio-2.0)' 'pkgconfig(wayland-client)' 'pkgconfig(wayland-scanner)'
   OMT="$(mktemp -d)"; GLOG="${TMPDIR:-/tmp}/rice-gammastep-build.log"
   if d="$(om_fetch_tarball https://gitlab.com/chinstrap/gammastep/-/archive/v2.0.11/gammastep-v2.0.11.tar.gz "$OMT")" \
       && (cd "$d" && ./bootstrap >"$GLOG" 2>&1 \
-          && ./configure --prefix=/usr/local --disable-gui --enable-wayland --disable-geoclue2 \
+          && ./configure --prefix=/usr/local --disable-gui --enable-wayland --enable-geoclue2 \
                --with-systemduserunitdir=no >>"$GLOG" 2>&1 \
           && make -j"$(nproc)" >>"$GLOG" 2>&1) \
       && sudo make -C "$d" install >>"$GLOG" 2>&1 \
       && [ -x /usr/local/bin/gammastep ]; then
     log "gammastep installed to /usr/local/bin."
+    # The geoclue2 provider talks to the geoclue D-Bus service at runtime.
+    for gc in geoclue2 geoclue; do sudo dnf install -y "$gc" >/dev/null 2>&1 && break; done
   else
     warn "gammastep build failed (full log: $GLOG) - no night-light colour shift."
   fi
@@ -504,6 +506,12 @@ if [ "$(printf '%s\n1.7\n' "$(om_dunst_ver)" | sort -V | head -1)" != "1.7" ]; t
     warn "dunst build failed (full log: $DLOG) - notifications fall back to the old packaged version."
   fi
   sudo rm -rf "$OMT"   # sudo install steps leave root-owned files in the tree
+fi
+# On a re-run the main dnf list above puts the packaged 1.6.1 back (and the
+# version gate then skips the build), so drop it on every pass while the
+# source build is present.
+if [ -x /usr/local/bin/dunst ] && rpm -q dunst >/dev/null 2>&1; then
+  sudo rpm -e --nodeps dunst 2>/dev/null || true
 fi
 
 # udiskie (USB automount + tray) - Python, from PyPI via pipx, with access to
@@ -1536,11 +1544,11 @@ def adapt_config(cfg, name):
     if isinstance(cfg.get("mpris"), dict):
         cfg["mpris"]["interval"] = 1
 
-    # 3f. custom/weather: clicking the bar's weather widget opens the full
-    #     wttr.in 3-day forecast in a floating, theme-colored kitty (the sway
-    #     config has the WeatherFloat floating rule). Same wttr.in source the
-    #     wttrbar widget already uses, just the whole report instead of today's
-    #     temperature.
+    # 3f. custom/weather: clicking the bar's weather widget opens a full
+    #     3-day forecast (wttr.in-style art rendered from open-meteo data) in
+    #     a floating, theme-colored kitty (the sway config has the
+    #     WeatherFloat floating rule). Same source and location as the
+    #     wttrbar shim behind the widget.
     wx = cfg.get("custom/weather")
     if isinstance(wx, dict):
         wx["on-click"] = "~/.local/bin/weather-float.sh"
@@ -2803,7 +2811,7 @@ cat > "$BIN/wttrbar" <<'HANCORESHIM_EOF'
 """wttrbar shim for the HANCORE waybar themes.
 
 The real wttrbar (github.com/bjesus/wttrbar) is a Go binary not packaged for
-Fedora. This implements the subset of its CLI the HANCORE configs use
+Fedora or OpenMandriva. This implements the subset of its CLI the HANCORE configs use
 (--nerd, --location <name>, --custom-indicator <json>, --fahrenheit) and its
 JSON output shape, so the themes' custom/weather modules work as-is:
   {"text": "15°", "alt": "Sunny", "tooltip": "Sunny: 15°C (feels 14°)"}
@@ -3415,31 +3423,178 @@ chmod +x "$BIN/swayidle-launch.sh"
 cat > "$BIN/weather-float.sh" <<'EOF'
 #!/usr/bin/env bash
 # Toggle a floating weather window from the waybar weather widget. First click
-# opens the full wttr.in report (current conditions + 3-day forecast) in a
-# floating, OPAQUE, theme-colored kitty; clicking the widget again closes it
-# (q inside the window closes it too). The same wttr.in source the wttrbar
-# widget uses, just the whole report instead of today's temperature.
+# opens a wttr.in-style report - the same ASCII-art condition pictures wttr.in
+# draws - but rendered locally from open-meteo.com data (free, no API key),
+# because wttr.in itself is frequently down or blocked on corporate networks.
+# Clicking the widget again closes it (any key closes it too).
 #
-# Opaque (background_opacity=1.0) because the rice's kitty is translucent and
-# the wallpaper/other windows bleeding through made the report unreadable; a
-# smaller font_size so the 4-column forecast table fits the window width.
-#
-# Location is wttr.in's own IP geolocation (no config). To pin a city, export
-# WEATHER_LOCATION (e.g. "Stockholm" or "Gothenburg").
+# The art is the wego icon set (plain ANSI colours + box chars, no Nerd-Font
+# glyphs), so it renders in any font. Location: a city name resolved via
+# open-meteo geocoding, or a literal "lat,lon"; set WEATHER_LOCATION or
+# ~/.config/weather/location. With neither set the location FOLLOWS THE PUBLIC
+# IP (office egress -> Stockholm, home -> wherever you are), cached 30 min;
+# Stockholm is the last-ditch fallback.
 set -u
 
-# --show is the renderer, run inside the kitty window.
 if [ "${1:-}" = "--show" ]; then
-  loc="${WEATHER_LOCATION:-}"
-  url="https://wttr.in/${loc}?FmM"       # F = no footer, m = metric, M = wind in m/s
-  if out="$(curl -fsS --max-time 12 "$url" 2>/dev/null)" && [ -n "$out" ]; then
-    printf '%s\n' "$out" | less -R       # -R keeps colors; scroll if it overflows
-  else
-    printf '\n  Weather unavailable - offline, or wttr.in is unreachable.\n'
-    printf '  (Set WEATHER_LOCATION to a city name if geo-IP guessed wrong.)\n\n'
-    printf '  Press any key to close.\n'
-    read -rn1 _
-  fi
+  python3 -I - <<'PYEOF'
+import json, os, re, urllib.parse, urllib.request
+from datetime import datetime
+
+R = "\033[0m"
+def paint(code, lines):
+    return ["\033[%sm%s%s" % (code, ln, R) for ln in lines]
+
+# wego / wttr.in ASCII art, 5 lines x 13 cols each.
+ART = {
+ "sunny": paint("38;5;226", ["    \\   /    ","     .-.     ","  ― (   ) ―  ","     `-'     ","    /   \\    "]),
+ "partly": paint("38;5;250", ["   \\  /      "," _ /\"\".-.    ","   \\_(   ).  ","   /(___(__) ","             "]),
+ "cloudy": paint("38;5;250", ["             ","     .--.    ","  .-(    ).  "," (___.__)__) ","             "]),
+ "overcast": paint("38;5;240;1", ["             ","     .--.    ","  .-(    ).  "," (___.__)__) ","             "]),
+ "fog": paint("38;5;251", ["             "," _ - _ - _ - ","  _ - _ - _  "," _ - _ - _ - ","             "]),
+ "rain": paint("38;5;111", ["     .-.     ","    (   ).   ","   (___(__)  ","    ‘ ‘ ‘ ‘  ","   ‘ ‘ ‘ ‘   "]),
+ "heavyrain": paint("38;5;21;1", ["     .-.     ","    (   ).   ","   (___(__)  ","  ‚‘‚‘‚‘‚‘   ","  ‚’‚’‚’‚’   "]),
+ "snow": paint("38;5;255", ["     .-.     ","    (   ).   ","   (___(__)  ","    *  *  *  ","   *  *  *   "]),
+ "sleet": paint("38;5;255", ["     .-.     ","    (   ).   ","   (___(__)  ","    ‘ * ‘ *  ","   * ‘ * ‘   "]),
+ "thunder": paint("38;5;228", ["     .-.     ","    (   ).   ","   (___(__)  ","  ⚡‘‘⚡‘‘   ","  ‘⚡‘‘⚡‘   "]),
+ "unknown": ["    .-.      ","     __)     ","    (        ","     `-'     ","      •      "],
+}
+# WMO weather code -> (text description, art key).
+WMO = {
+ 0:("Clear","sunny"),1:("Mainly clear","sunny"),2:("Partly cloudy","partly"),
+ 3:("Overcast","overcast"),45:("Fog","fog"),48:("Rime fog","fog"),
+ 51:("Light drizzle","rain"),53:("Drizzle","rain"),55:("Heavy drizzle","rain"),
+ 56:("Freezing drizzle","sleet"),57:("Freezing drizzle","sleet"),
+ 61:("Light rain","rain"),63:("Rain","rain"),65:("Heavy rain","heavyrain"),
+ 66:("Freezing rain","sleet"),67:("Freezing rain","sleet"),
+ 71:("Light snow","snow"),73:("Snow","snow"),75:("Heavy snow","snow"),
+ 77:("Snow grains","snow"),80:("Rain showers","rain"),81:("Rain showers","rain"),
+ 82:("Violent showers","heavyrain"),85:("Snow showers","snow"),86:("Snow showers","snow"),
+ 95:("Thunderstorm","thunder"),96:("Thunderstorm, hail","thunder"),99:("Thunderstorm, hail","thunder"),
+}
+ARROWS = ["↓","↙","←","↖","↑","↗","→","↘"]
+
+IPGEO_CACHE = os.path.expanduser("~/.cache/weather-ipgeo.json")
+IPGEO_TTL = 1800  # 30 min
+
+def getj(u):
+    req = urllib.request.Request(u, headers={"User-Agent": "wttrbar-shim"})
+    with urllib.request.urlopen(req, timeout=12) as r:
+        return json.load(r)
+
+def _label(city, country):
+    lbl = (city or "").strip()
+    if country:
+        lbl = (lbl + ", " + country).strip(", ")
+    return lbl or "Current location"
+
+def ip_geolocate():
+    """Locate by public IP (cached IPGEO_TTL); None if unreachable."""
+    import time
+    try:
+        cache = json.load(open(IPGEO_CACHE))
+    except Exception:
+        cache = {}
+    now = time.time()
+    if cache.get("ts") and now - cache["ts"] < IPGEO_TTL and cache.get("lat") is not None:
+        return cache["lat"], cache["lon"], cache["label"]
+    for url, kind in (("https://ipinfo.io/json", "ipinfo"),
+                      ("http://ip-api.com/json/?fields=status,city,country,lat,lon", "ipapi")):
+        try:
+            j = getj(url)
+            if kind == "ipinfo" and j.get("loc"):
+                lat, lon = (float(x) for x in j["loc"].split(",", 1))
+                label = _label(j.get("city"), j.get("country"))
+            elif kind == "ipapi" and j.get("status") == "success" and j.get("lat") is not None:
+                lat, lon, label = j["lat"], j["lon"], _label(j.get("city"), j.get("country"))
+            else:
+                continue
+            try:
+                json.dump({"lat": lat, "lon": lon, "label": label, "ts": now}, open(IPGEO_CACHE, "w"))
+            except Exception:
+                pass
+            return lat, lon, label
+        except Exception:
+            continue
+    if cache.get("lat") is not None:
+        return cache["lat"], cache["lon"], cache["label"]
+    return None
+
+def resolve():
+    loc = os.environ.get("WEATHER_LOCATION")
+    if not loc:
+        try:
+            loc = open(os.path.expanduser("~/.config/weather/location")).read().strip()
+        except Exception:
+            loc = ""
+    if not loc:
+        ip = ip_geolocate()
+        if ip:
+            return ip
+        loc = "Stockholm"
+    m = re.match(r"^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$", loc)
+    if m:
+        return float(m.group(1)), float(m.group(2)), loc
+    r = getj("https://geocoding-api.open-meteo.com/v1/search?name="
+             + urllib.parse.quote(loc) + "&count=1&language=en&format=json")
+    hit = (r.get("results") or [None])[0]
+    if not hit:
+        raise ValueError("unknown location: %r" % loc)
+    label = hit["name"] + ((", " + hit["country_code"]) if hit.get("country_code") else "")
+    return hit["latitude"], hit["longitude"], label
+
+def center(s, w):
+    s = s[:w]
+    pad = w - len(s)
+    return " " * (pad // 2) + s + " " * (pad - pad // 2)
+
+try:
+    lat, lon, label = resolve()
+    d = getj("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s"
+             "&current=temperature_2m,apparent_temperature,weather_code,"
+             "wind_speed_10m,wind_direction_10m,precipitation,relative_humidity_2m"
+             "&daily=weather_code,temperature_2m_max,temperature_2m_min"
+             "&forecast_days=4&wind_speed_unit=kmh&timezone=auto"
+             % (lat, lon))
+    cur = d["current"]
+    desc, key = WMO.get(int(cur["weather_code"]), ("Unknown", "unknown"))
+    art = ART.get(key, ART["unknown"])
+    arrow = ARROWS[int((cur.get("wind_direction_10m", 0) % 360) / 45 + 0.5) % 8]
+    info = [
+        desc,
+        "%d °C  (feels %d °C)" % (round(cur["temperature_2m"]), round(cur["apparent_temperature"])),
+        "%s %d km/h" % (arrow, round(cur.get("wind_speed_10m", 0))),
+        "%.1f mm  •  %d%% hum" % (cur.get("precipitation", 0.0), round(cur.get("relative_humidity_2m", 0))),
+        "",
+    ]
+    print()
+    print("  Weather report: " + label)
+    print()
+    for i in range(5):
+        print("  %s   %s" % (art[i], info[i]))
+    print()
+
+    dy = d["daily"]
+    cols = []
+    for i, day in enumerate(dy["time"]):
+        ddesc, dkey = WMO.get(int(dy["weather_code"][i]), ("Unknown", "unknown"))
+        da = ART.get(dkey, ART["unknown"])
+        name = datetime.strptime(day, "%Y-%m-%d").strftime("%A")
+        lo = round(dy["temperature_2m_min"][i]); hi = round(dy["temperature_2m_max"][i])
+        col = [center(name, 13)] + da + [center("%d / %d °C" % (hi, lo), 13)]
+        cols.append(col)
+    for r in range(len(cols[0])):
+        print("  " + "  ".join(col[r] for col in cols))
+    print()
+    print("  (press any key to close)")
+except Exception as e:
+    print()
+    print("  Weather unavailable — %s" % e)
+    print("  Set a city with WEATHER_LOCATION or ~/.config/weather/location.")
+    print()
+    print("  (press any key to close)")
+PYEOF
+  read -rsn1 _ 2>/dev/null || true
   exit 0
 fi
 
@@ -3449,8 +3604,8 @@ if swaymsg -t get_tree 2>/dev/null | grep -q '"WeatherFloat"'; then
 else
   kitty --class WeatherFloat \
         -o background_opacity=1.0 \
-        -o window_padding_width=0 \
-        -o font_size=8 \
+        -o window_padding_width=14 \
+        -o font_size=12 \
         -e "$0" --show >/dev/null 2>&1 &
   disown 2>/dev/null || true
 fi
@@ -4340,10 +4495,18 @@ ensure_trigger_access() {
 }
 
 apply() {
-  local mode="$1"
-  # 1. stop any running loop (its TERM trap restores the saved level)
+  local mode="$1" had_loop=0 lpid
+  # 1. stop any running loop (its TERM trap restores the saved level). Bash
+  # runs that trap only after the loop's current `sleep` ends, so WAIT for it
+  # to exit - reading the LED before then (save_level below) would store a
+  # mid-ramp brightness as the user's level. The level file already holds
+  # the real level while a loop runs, so it isn't re-saved afterwards.
   if [ -f "$PIDFILE" ]; then
-    kill "$(cat "$PIDFILE")" 2>/dev/null
+    lpid=$(cat "$PIDFILE" 2>/dev/null)
+    if [ -n "$lpid" ] && kill "$lpid" 2>/dev/null; then
+      had_loop=1
+      for _ in $(seq 1 60); do kill -0 "$lpid" 2>/dev/null || break; sleep 0.05; done
+    fi
     rm -f "$PIDFILE"
   fi
   # 2. release a kernel trigger we may have set
@@ -4374,7 +4537,7 @@ EOF
   # 4. start the mode
   case "$mode" in
     breathe|caffeine)
-      save_level
+      [ "$had_loop" = 1 ] || save_level
       setsid "$0" --loop "$mode" >/dev/null 2>&1 < /dev/null &
       echo $! > "$PIDFILE"
       ;;
@@ -4391,7 +4554,7 @@ EOF
       if ! grep -qw -- "$trig" "$LED/trigger"; then
         return 3
       fi
-      save_level
+      [ "$had_loop" = 1 ] || save_level
       printf '%s\n' "$trig" > "$LED/trigger" 2>/dev/null || return 2
       ;;
   esac
@@ -6596,9 +6759,20 @@ def find_due(sources, now):
             trigger_prop = va.get_first_property(ICalGLib.PropertyKind.TRIGGER_PROPERTY)
             if trigger_prop:
                 trig = trigger_prop.get_trigger()
-                dur = trig.get_duration()
-                if dur:
-                    notify_at = start_ts + dur.as_int()
+                notify_at = None
+                abs_time = trig.get_time()
+                if abs_time is not None and not abs_time.is_null_time():
+                    # TRIGGER;VALUE=DATE-TIME - an absolute alarm time. Its
+                    # duration is a null-but-truthy 0, which used to fire it
+                    # at the event's start instead.
+                    notify_at = floating_safe_as_timet(abs_time)
+                else:
+                    dur = trig.get_duration()
+                    if dur is not None and not dur.is_null_duration():
+                        rel = trigger_prop.get_first_parameter(ICalGLib.ParameterKind.RELATED_PARAMETER)
+                        base = end_ts if rel is not None and rel.get_related() == ICalGLib.ParameterRelated.END else start_ts
+                        notify_at = base + dur.as_int()
+                if notify_at is not None:
                     if notify_at <= now and (now - notify_at <= LOOKBACK or end_ts > now):
                         key = f"{uid}:{int(start_ts)}:{idx}"
                         summary_prop = icalcomp.get_first_property(ICalGLib.PropertyKind.SUMMARY_PROPERTY)
@@ -6823,31 +6997,6 @@ done
 exit 0
 XDGEOF
 chmod +x "$BIN/xdg-autostart.sh"
-
-# ----------------------------------------------------------------------------
-# 6e. snixembed (StatusNotifierItem -> legacy XEmbed tray proxy)
-# ----------------------------------------------------------------------------
-# Not packaged. Builds cleanly from source with the vala/
-# gtk3-devel/libdbusmenu(-gtk3)-devel packages already installed in section
-# 1 - best-effort like the Nerd Font download above, since a build failure
-# here shouldn't be able to take down the rest of the script (you'd just
-# lose SNI tray icons for apps like OBS/1Password/Discord; the legacy-
-# protocol tray icons this script's own widgets don't already replace would
-# still work without it).
-if ! command -v snixembed >/dev/null 2>&1; then
-  log "Building snixembed from source (proxies modern tray icons for polybar)..."
-  SNIXEMBED_TMPDIR="$(mktemp -d)"
-  if git clone --depth 1 https://git.sr.ht/~steef/snixembed "$SNIXEMBED_TMPDIR" >/dev/null 2>&1 \
-      && make -C "$SNIXEMBED_TMPDIR" >/dev/null 2>&1 \
-      && make -C "$SNIXEMBED_TMPDIR" PREFIX="$HOME/.local" install >/dev/null 2>&1; then
-    log "snixembed built and installed to $BIN/snixembed."
-  else
-    warn "snixembed build failed (network issue, or a missing/renamed build dependency) - SNI-only tray icons (1Password, Discord, OBS, etc.) won't appear in the tray until you build it manually from https://git.sr.ht/~steef/snixembed."
-  fi
-  rm -rf "$SNIXEMBED_TMPDIR"
-else
-  log "snixembed already installed, skipping build."
-fi
 
 # ----------------------------------------------------------------------------
 # 7. rofi
@@ -7372,10 +7521,16 @@ if [ ! -f "$LOGO" ]; then
   [ -s "$LOGO" ] || fastfetch --logo OpenMandriva -s none > "$LOGO"
 fi
 
-# A plain fullscreen terminal only sees mouse movement as input if it typed
-# something into stdin (it doesn't, by default) - polling the pointer
-# position via xdotool is what actually catches "moved the mouse" as a
-# dismiss trigger, not just keypresses.
+# Mouse movement: turn on the terminal's any-motion mouse reporting (1003,
+# SGR encoding 1006), so kitty writes an escape sequence to stdin whenever
+# the pointer moves over the fullscreen window - and the keypress `read`
+# below catches it like a key. This is what works on Wayland (sway/niri),
+# where xdotool can't see the pointer. Reporting is switched off again on
+# exit. The xdotool poll stays as a fallback for X11 terminals.
+if [ -t 0 ] && [ -t 1 ]; then
+  printf '\033[?1003h\033[?1006h'
+  trap 'printf "\033[?1003l\033[?1006l"' EXIT
+fi
 mouse_pos() { xdotool getmouselocation --shell 2>/dev/null | awk -F= '/^X=/{x=$2} /^Y=/{y=$2} END{print x, y}'; }
 LAST_POS="$(mouse_pos)"
 
@@ -7520,9 +7675,16 @@ log "Writing volume/brightness OSD scripts..."
 cat > "$BIN/osd-volume.sh" <<'EOF'
 #!/usr/bin/env bash
 # usage: osd-volume.sh up|down|mute
-case "$1" in
-  up)   pactl set-sink-volume @DEFAULT_SINK@ +5% ;;
-  down) pactl set-sink-volume @DEFAULT_SINK@ -5% ;;
+# Volume keys unmute first (raising a muted sink silently is confusing) and
+# "up" is capped at 150% like the niri rice - pactl itself has no ceiling,
+# so a held key would otherwise push the sink to 200-300% and clip.
+cur_vol() { pactl get-sink-volume @DEFAULT_SINK@ | grep -oP '\d+%' | head -1 | tr -d '%'; }
+case "${1:-}" in
+  up)   pactl set-sink-mute @DEFAULT_SINK@ 0
+        NEW=$(( $(cur_vol) + 5 )); [ "$NEW" -gt 150 ] && NEW=150
+        pactl set-sink-volume @DEFAULT_SINK@ "${NEW}%" ;;
+  down) pactl set-sink-mute @DEFAULT_SINK@ 0
+        pactl set-sink-volume @DEFAULT_SINK@ -5% ;;
   mute) pactl set-sink-mute @DEFAULT_SINK@ toggle ;;
 esac
 VOL=$(pactl get-sink-volume @DEFAULT_SINK@ | grep -oP '\d+%' | head -1 | tr -d '%')
@@ -7652,9 +7814,22 @@ fi
 PASSWORD="$(rofi -dmenu -password -i -p "Password for $SSID" -theme "$ROFI_THEME")"
 [ -z "$PASSWORD" ] && exit 0
 
-if nmcli device wifi connect "$SSID" password "$PASSWORD" >/dev/null 2>&1; then
+# Connect WITHOUT the passphrase on nmcli's command line (any local user can
+# read /proc/<pid>/cmdline): create the profile without a secret, then hand
+# the PSK to `connection up` through passwd-file on a private fd. A profile
+# created here is removed again if the connection fails (wrong password).
+KEYMGMT=wpa-psk
+case "$SECURITY" in *WPA3*) case "$SECURITY" in *WPA1*|*WPA2*) ;; *) KEYMGMT=sae ;; esac ;; esac
+CREATED=0
+if ! nmcli -g NAME connection show 2>/dev/null | grep -Fxq -- "$SSID"; then
+  nmcli connection add type wifi con-name "$SSID" ssid "$SSID" \
+    wifi-sec.key-mgmt "$KEYMGMT" >/dev/null 2>&1 && CREATED=1
+fi
+if nmcli connection up id "$SSID" passwd-file /dev/fd/3 \
+     3<<<"802-11-wireless-security.psk:$PASSWORD" >/dev/null 2>&1; then
   notify-send "Wi-Fi" "Connected to \"$SSID\"."
 else
+  [ "$CREATED" = 1 ] && nmcli connection delete id "$SSID" >/dev/null 2>&1
   notify-send "Wi-Fi" "Failed to connect to \"$SSID\" - wrong password?"
 fi
 EOF
@@ -7677,6 +7852,7 @@ cat > "$BIN/set-screensaver-text.sh" <<'EOF'
 #   set-screensaver-text.sh                  # prompts for text or an image path
 #   set-screensaver-text.sh "some text"      # renders that text directly
 #   set-screensaver-text.sh path/to/logo.png # converts that image directly (png/svg/jpg/...)
+#                                             # ~ and quoted/drag-dropped paths work too
 #
 # Image mode is a monochrome silhouette render (1-bit threshold, no
 # grayscale/color survives) - great for logos/icons/simple line art, same
@@ -7715,6 +7891,21 @@ if [ -z "$INPUT" ]; then
   exit 1
 fi
 
+# Accept paths exactly as they get typed or drag-dropped: strip
+# wrapping quotes and expand a leading ~. Neither the read prompt nor
+# a quoted argument expands ~, and an unexpanded path fails the -f
+# test below - falling through to text mode and rendering the file
+# NAME as the art instead of the image.
+case "$INPUT" in
+  \"*\"|\'*\') INPUT="${INPUT#?}"; INPUT="${INPUT%?}" ;;
+esac
+if [ "$INPUT" = "~" ]; then
+  INPUT="$HOME"
+elif [ "${INPUT:0:2}" = "~/" ]; then
+  INPUT="$HOME/${INPUT:2}"  # slice, not ${INPUT#~}: the ~ pattern
+  # tilde-expands inside ${#} and strips nothing
+fi
+
 TMP_PNG="$(mktemp --suffix=.png)"
 trap 'rm -f "$TMP_PNG"' EXIT
 
@@ -7746,6 +7937,9 @@ if [ "$(printf '%s' "$INPUT" | tr '[:upper:]' '[:lower:]')" = "reset" ]; then
   # pipeline against the real distro SVG, reusing this script's own
   # to_block_art rather than a second copy), so picking this is
   # indistinguishable from having never customized the logo at all.
+  # Empty the old logo first: otherwise, with no Fedora SVG, the fallback
+  # below sees a non-empty (custom) logo and the reset silently does nothing.
+  : >"$LOGO"
   if [ -f "$OPENMANDRIVA_SVG" ]; then
     magick -background none "$OPENMANDRIVA_SVG" -auto-orient \
       -alpha extract -alpha off -bordercolor black -border 1 -trim +repage \
@@ -7903,7 +8097,8 @@ NVIM_COLORS_DIR="$HOME/.config/nvim/colors"
 NVIM_CURRENT="$NVIM_COLORS_DIR/current.lua"
 # The active theme's name; seeded by section 6 and re-written on every pick.
 CURRENT_THEME_FILE="$HOME/.config/waybar/current-theme-name"
-MARK=" "
+# Prefix of the active theme in the picker; the others get two spaces.
+MARK="● "
 
 mapfile -t THEME_DIRS < <(find "$WAYBAR_THEMES_DIR" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort)
 if [ "${#THEME_DIRS[@]}" -eq 0 ]; then
@@ -7930,7 +8125,10 @@ if [ -z "$CHOSEN" ]; then
     fi
   done
   PICKED="$(printf '%s\n' "${DISPLAY_LINES[@]}" | rofi -dmenu -i -p "Desktop Theme" -theme "$ROFI_CURRENT")"
-  CHOSEN="${PICKED#??}"
+  # Strip the exact prefix that line got (the marker or two spaces) - not a
+  # fixed character count, which broke when the two prefixes differed.
+  CHOSEN="${PICKED#"$MARK"}"
+  CHOSEN="${CHOSEN#  }"
 fi
 [ -z "$CHOSEN" ] && exit 0
 
@@ -8513,12 +8711,14 @@ ROWS=(
   "Mod+shift+1..9|Move window to workspace 1-9"
   "Mod+a|AI window (Mistral Vibe CLI), toggle show/hide"
   "Mod+shift+a|Mistral Vibe web app, toggle show/hide"
+  "Mod+shift+F23|Claude Desktop (the Copilot key), toggle show/hide"
   "Mod+b|Split horizontal (for next window)"
   "Mod+c|Toggle caffeine (inhibit screen-lock/sleep)"
   "Mod+shift+c|Reload Sway"
   "Mod+e|File manager (Strata)"
   "Mod+shift+e|Exit Sway (with confirm)"
   "Mod+Escape|Block-art screensaver, on demand"
+  "Mod+shift+Escape|Set screensaver / idle-lock timeout"
   "Mod+f|Fullscreen toggle"
   "Mod+shift+f|Floating toggle"
   "Mod+shift+g|Colorpicker (click a pixel, hex copied to clipboard)"
@@ -8537,6 +8737,7 @@ ROWS=(
   "Mod+m|CLIamp terminal music player, toggle show/hide"
   "Mod+shift+m|CLIamp first-time setup"
   "Mod+n|Toggle Do Not Disturb"
+  "Mod+shift+o|Arrange displays left-to-right (extend, not mirror)"
   "Mod+p|Printer setup"
   "Mod+shift+p|Power menu"
   "Print|Screenshot (default tool from App Menu: Greenshot or slurp+grim+satty)"
@@ -8636,7 +8837,7 @@ COMMANDS=(
   "kitty --class SpeedTest -o background_opacity=1 -e ~/.local/bin/speedtest.py"
   "~/.local/bin/set-window-opacity.sh"
   "kitty --class AppMenuTask -e ~/.local/bin/set-ai-window-folder.sh"
-  "if [ -x ~/.local/bin/ai-key-manager ]; then ~/.local/bin/ai-key-manager; else ai-key-manager; fi"
+  "if [ -x ~/.local/bin/ai-key-manager ]; then ~/.local/bin/ai-key-manager; elif command -v ai-key-manager >/dev/null 2>&1; then ai-key-manager; else notify-send 'AI API Keys' 'ai-key-manager is not installed - run the post-install script and pick the AI Tools category.'; fi"
   "~/.local/bin/caffeine-toggle.sh"
   "~/.local/bin/dnd-toggle.sh"
   "~/.local/bin/cliamp-toggle.sh"
@@ -9088,7 +9289,7 @@ fi
 # Not packaged - vendor curl|sh installer fetches a prebuilt
 # release binary (no Go/build deps needed) into ~/.local/bin, same shape as
 # the Claude Code installer pattern used elsewhere. Best-effort like
-# snixembed/the Nerd Font above - a failed install just logs a warning.
+# the Nerd Font above - a failed install just logs a warning.
 if ! command -v cliamp >/dev/null 2>&1; then
   log "Installing CLIamp (terminal music player)..."
   if curl -fsSL https://cliamp.stream/install.sh | sh >/dev/null 2>&1 \
@@ -9300,10 +9501,10 @@ cat <<'EOF'
     separate desktop per monitor - edit the `workspace <n> output <name>`
     block near the top of the "workspaces" section in ~/.config/sway/config
     (commented out) to pin workspace ranges to specific outputs instead.
- 6. udiskie (USB automount), gammastep (night light), and snixembed (SNI
-    tray icon proxy - lets apps like 1Password/Discord/OBS show a tray
-    icon at all) all start silently in the background - no keybinding
-    needed. gammastep needs a location to compute sunrise/sunset; it uses
+ 6. udiskie (USB automount) and gammastep (night light) start silently
+    in the background - no keybinding needed. Tray icons (1Password,
+    Discord, OBS...) show in waybar's native tray. gammastep needs a
+    location to compute sunrise/sunset; it uses
     geoclue2 automatically if available, otherwise edit
     ~/.config/gammastep/config.ini to set a fixed lat/lon (see
     `man gammastep`).

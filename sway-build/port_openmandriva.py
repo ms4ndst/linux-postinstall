@@ -227,18 +227,23 @@ if ! command -v gammastep >/dev/null 2>&1 && [ ! -x /usr/local/bin/gammastep ]; 
   # ("missing dependencies for Wayland method"), not a silent backend-disable.
   # (wayland-protocols is NOT needed - gammastep bundles its own wlr-gamma-control
   # protocol XML and configure.ac never pkg-checks for it.)
+  # Built WITH the geoclue2 location provider (needs only glib/gio at build
+  # time), like Fedora's package; without it, and with no lat/lon in
+  # ~/.config/gammastep/config.ini, gammastep just exits at startup.
   om_build_deps make gcc glibc-devel pkgconf autoconf automake libtool gettext intltool \
     'pkgconfig(x11)' 'pkgconfig(xcb)' 'pkgconfig(xcb-randr)' 'pkgconfig(xxf86vm)' 'pkgconfig(libdrm)' \
     'pkgconfig(glib-2.0)' 'pkgconfig(gio-2.0)' 'pkgconfig(wayland-client)' 'pkgconfig(wayland-scanner)'
   OMT="$(mktemp -d)"; GLOG="${TMPDIR:-/tmp}/rice-gammastep-build.log"
   if d="$(om_fetch_tarball https://gitlab.com/chinstrap/gammastep/-/archive/v2.0.11/gammastep-v2.0.11.tar.gz "$OMT")" \
       && (cd "$d" && ./bootstrap >"$GLOG" 2>&1 \
-          && ./configure --prefix=/usr/local --disable-gui --enable-wayland --disable-geoclue2 \
+          && ./configure --prefix=/usr/local --disable-gui --enable-wayland --enable-geoclue2 \
                --with-systemduserunitdir=no >>"$GLOG" 2>&1 \
           && make -j"$(nproc)" >>"$GLOG" 2>&1) \
       && sudo make -C "$d" install >>"$GLOG" 2>&1 \
       && [ -x /usr/local/bin/gammastep ]; then
     log "gammastep installed to /usr/local/bin."
+    # The geoclue2 provider talks to the geoclue D-Bus service at runtime.
+    for gc in geoclue2 geoclue; do sudo dnf install -y "$gc" >/dev/null 2>&1 && break; done
   else
     warn "gammastep build failed (full log: $GLOG) - no night-light colour shift."
   fi
@@ -284,6 +289,12 @@ if [ "$(printf '%s\n1.7\n' "$(om_dunst_ver)" | sort -V | head -1)" != "1.7" ]; t
     warn "dunst build failed (full log: $DLOG) - notifications fall back to the old packaged version."
   fi
   sudo rm -rf "$OMT"   # sudo install steps leave root-owned files in the tree
+fi
+# On a re-run the main dnf list above puts the packaged 1.6.1 back (and the
+# version gate then skips the build), so drop it on every pass while the
+# source build is present.
+if [ -x /usr/local/bin/dunst ] && rpm -q dunst >/dev/null 2>&1; then
+  sudo rpm -e --nodeps dunst 2>/dev/null || true
 fi
 
 # udiskie (USB automount + tray) - Python, from PyPI via pipx, with access to
@@ -546,12 +557,13 @@ sudo dnf install -y --setopt=strict=0 \\
   || warn "The base package install reported errors - check the dnf output above."''')
 
     # ---- power-profiles-daemon: no tuned-ppd on OpenMandriva --------------
-    sub('''# power-profiles-daemon backs the waybar power-profiles-daemon module in
-# the HANCORE themes - but tuned-ppd (Fedora's tuned-based power-profiles
-# provider, a common default) conflicts with it, so this is best-effort:
-# with tuned-ppd installed the module is simply inert.
-if ! sudo dnf install -y power-profiles-daemon >/dev/null 2>&1; then
-  warn "power-profiles-daemon not installable (tuned-ppd conflict?) - the bar's power-profile widget will be inert; swap tuned-ppd out for power-profiles-daemon manually if you want it."
+    sub('''# The bar's power-profile widget (custom/power-profile -> power-profile.sh)
+# talks to the power-profiles D-Bus API, which both power-profiles-daemon and
+# Fedora's tuned-ppd (a common default) provide. They conflict, so install
+# power-profiles-daemon only when neither is present.
+if ! rpm -q tuned-ppd >/dev/null 2>&1 && ! rpm -q power-profiles-daemon >/dev/null 2>&1; then
+  sudo dnf install -y power-profiles-daemon >/dev/null 2>&1 \\
+    || warn "power-profiles-daemon not installable - the bar's power-profile widget shows 'unavailable'."
 fi''',
         '''# power-profiles-daemon backs the waybar power-profiles-daemon module in
 # the HANCORE themes. OpenMandriva carries it in its own repos (and has no
@@ -653,10 +665,9 @@ fi''')
                       '# "Caffeine" toggle - no packaged equivalent exists for this distro (neither dnf')
     out = out.replace("# naive line count. Relies on Fedora's own dnf-makecache.timer (enabled by",
                       "# naive line count. Relies on the distro's own dnf-makecache.timer (enabled by")
-    out = out.replace("# Not packaged for Fedora. Builds cleanly from source with the vala/",
-                      "# Not packaged. Builds cleanly from source with the vala/")
-    out = out.replace("for Fedora. This implements the subset of its CLI the HANCORE configs use",
-                      "for Fedora but also absent on OpenMandriva. This implements the subset of its CLI the HANCORE configs use")
+    sub("The real wttrbar (github.com/bjesus/wttrbar) is a Go binary not packaged for\nFedora. This implements the subset",
+        "The real wttrbar (github.com/bjesus/wttrbar) is a Go binary not packaged for\nFedora or OpenMandriva. This implements the subset",
+        why="wttrbar shim prose")
 
     # ---- final summary mentions -------------------------------------------
     out = out.replace("Sway session", "Sway session")  # no-op guard
@@ -683,8 +694,6 @@ fi''')
                       "# visual scale as the block distro logo (which targets an 80-column")
     out = out.replace("# Not packaged for Fedora - vendor curl|sh installer fetches a prebuilt",
                       "# Not packaged - vendor curl|sh installer fetches a prebuilt")
-    out = out.replace("for Fedora but also absent on OpenMandriva. This implements the subset",
-                      "not packaged here either. This implements the subset")
 
     if misses:
         print("WARN: %d stale anchors:" % len(misses))

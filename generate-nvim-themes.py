@@ -327,14 +327,35 @@ def wire_nvim_config():
     # Seed an initial current.lua only if one doesn't exist yet - never
     # stomp whatever theme the user (or a previous run) already picked.
     current_path = os.path.join(NVIM_COLORS_DIR, "current.lua")
+    # Seed from the active Desktop Theme (waybar's current-theme-name, minus
+    # the bar-only -square/-numbered/-alt variants), else catppuccin-mocha
+    # (the i3 theme set), else the first generated rice-*.lua - under the
+    # HANCORE driver there is no catppuccin-mocha, and without a current.lua
+    # LazyVim's 'current' colorscheme fails to load.
     if not os.path.isfile(current_path):
-        seed_path = os.path.join(NVIM_COLORS_DIR, "rice-catppuccin-mocha.lua")
-        if os.path.isfile(seed_path):
-            with open(seed_path, encoding="utf-8") as f:
-                content = f.read()
-            with open(current_path, "w", encoding="utf-8") as f:
-                f.write(content)
-            print(f"seeded {current_path} from rice-catppuccin-mocha.lua (run polybar-theme.sh <name> to switch)")
+        candidates = []
+        try:
+            with open(os.path.expanduser("~/.config/waybar/current-theme-name"), encoding="utf-8") as f:
+                active = f.read().strip()
+            for suffix in ("-square", "-numbered", "-alt"):
+                if active.endswith(suffix):
+                    active = active[:-len(suffix)]
+            if active:
+                candidates.append(f"rice-{active}.lua")
+        except OSError:
+            pass
+        candidates.append("rice-catppuccin-mocha.lua")
+        candidates += sorted(f for f in os.listdir(NVIM_COLORS_DIR)
+                             if f.startswith("rice-") and f.endswith(".lua"))
+        for seed_name in candidates:
+            seed_path = os.path.join(NVIM_COLORS_DIR, seed_name)
+            if os.path.isfile(seed_path):
+                with open(seed_path, encoding="utf-8") as f:
+                    content = f.read()
+                with open(current_path, "w", encoding="utf-8") as f:
+                    f.write(content)
+                print(f"seeded {current_path} from {seed_name} (switch themes to change it)")
+                break
 
 
 def main():

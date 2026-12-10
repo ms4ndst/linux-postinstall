@@ -107,10 +107,18 @@ ensure_trigger_access() {
 }
 
 apply() {
-  local mode="$1"
-  # 1. stop any running loop (its TERM trap restores the saved level)
+  local mode="$1" had_loop=0 lpid
+  # 1. stop any running loop (its TERM trap restores the saved level). Bash
+  # runs that trap only after the loop's current `sleep` ends, so WAIT for it
+  # to exit - reading the LED before then (save_level below) would store a
+  # mid-ramp brightness as the user's level. The level file already holds
+  # the real level while a loop runs, so it isn't re-saved afterwards.
   if [ -f "$PIDFILE" ]; then
-    kill "$(cat "$PIDFILE")" 2>/dev/null
+    lpid=$(cat "$PIDFILE" 2>/dev/null)
+    if [ -n "$lpid" ] && kill "$lpid" 2>/dev/null; then
+      had_loop=1
+      for _ in $(seq 1 60); do kill -0 "$lpid" 2>/dev/null || break; sleep 0.05; done
+    fi
     rm -f "$PIDFILE"
   fi
   # 2. release a kernel trigger we may have set
@@ -141,7 +149,7 @@ EOF
   # 4. start the mode
   case "$mode" in
     breathe|caffeine)
-      save_level
+      [ "$had_loop" = 1 ] || save_level
       setsid "$0" --loop "$mode" >/dev/null 2>&1 < /dev/null &
       echo $! > "$PIDFILE"
       ;;
@@ -158,7 +166,7 @@ EOF
       if ! grep -qw -- "$trig" "$LED/trigger"; then
         return 3
       fi
-      save_level
+      [ "$had_loop" = 1 ] || save_level
       printf '%s\n' "$trig" > "$LED/trigger" 2>/dev/null || return 2
       ;;
   esac

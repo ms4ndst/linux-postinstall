@@ -34,7 +34,8 @@ NVIM_COLORS_DIR="$HOME/.config/nvim/colors"
 NVIM_CURRENT="$NVIM_COLORS_DIR/current.lua"
 # The active theme's name; seeded by the installer and re-written on every pick.
 CURRENT_THEME_FILE="$HOME/.config/waybar/current-theme-name"
-MARK=" "
+# Prefix of the active theme in the picker; the others get two spaces.
+MARK="● "
 
 mapfile -t THEME_DIRS < <(find "$WAYBAR_THEMES_DIR" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort)
 if [ "${#THEME_DIRS[@]}" -eq 0 ]; then
@@ -61,7 +62,10 @@ if [ -z "$CHOSEN" ]; then
     fi
   done
   PICKED="$(printf '%s\n' "${DISPLAY_LINES[@]}" | rofi -dmenu -i -p "Desktop Theme" -theme "$ROFI_CURRENT")"
-  CHOSEN="${PICKED#??}"
+  # Strip the exact prefix that line got (the marker or two spaces) - not a
+  # fixed character count, which broke when the two prefixes differed.
+  CHOSEN="${PICKED#"$MARK"}"
+  CHOSEN="${CHOSEN#  }"
 fi
 [ -z "$CHOSEN" ] && exit 0
 

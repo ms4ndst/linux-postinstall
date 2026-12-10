@@ -420,10 +420,35 @@ sudo dnf install -y --setopt=strict=0 \\
   warn "  sudo dnf install niri"''')
 
     # ---- satty: GitHub release binary ------------------------------------
-    sub('''# satty (screenshot annotator) - not always packaged; best-effort.
+    sub('''# satty (screenshot annotator) - not packaged for Fedora; install the upstream
+# GitHub release binary into /usr/local/bin (the Sway rice does the same).
+# screenshot.sh falls back to a plain save+copy if this fails.
 if ! command -v satty >/dev/null 2>&1; then
-  sudo dnf install -y satty >/dev/null 2>&1 \\
-    || warn "satty not available via dnf - screenshots fall back to a plain save+copy. Install satty later for annotation (github.com/gabm/Satty)."
+  case "$(uname -m)" in
+    x86_64)  __satty_arch="x86_64" ;;
+    aarch64) __satty_arch="aarch64" ;;
+    *)       __satty_arch="" ;;
+  esac
+  if [ -n "$__satty_arch" ]; then
+    log "Installing satty from its GitHub release (not packaged for Fedora)..."
+    __satty_tag=$(curl -fsSL https://api.github.com/repos/gabm/Satty/releases/latest 2>/dev/null \\
+      | grep -oE '"tag_name":[[:space:]]*"v[0-9.]+"' | grep -oE 'v[0-9.]+' || true)
+    [ -z "$__satty_tag" ] && __satty_tag=v0.22.0
+    __satty_tmp="$(mktemp -d)"
+    if curl -fsSL --retry 3 --max-time 120 -o "$__satty_tmp/satty.tar.gz" \\
+         "https://github.com/gabm/Satty/releases/download/${__satty_tag}/satty-${__satty_arch}-unknown-linux-gnu.tar.gz" 2>/dev/null \\
+       && tar -xzf "$__satty_tmp/satty.tar.gz" -C "$__satty_tmp" 2>/dev/null \\
+       && __satty_bin="$(find "$__satty_tmp" -type f -name satty | head -1)" \\
+       && [ -n "$__satty_bin" ] \\
+       && sudo install -m755 "$__satty_bin" /usr/local/bin/satty; then
+      log "satty installed to /usr/local/bin."
+    else
+      warn "satty install failed - screenshots fall back to a plain save+copy. Install satty later (github.com/gabm/Satty)."
+    fi
+    rm -rf "$__satty_tmp"
+  else
+    warn "satty: no prebuilt binary for $(uname -m) - screenshots fall back to a plain save+copy."
+  fi
 fi''',
         OM_SATTY.rstrip("\n"))
 
@@ -599,9 +624,16 @@ gsettings set org.gnome.evolution-data-server.calendar notify-with-tray true 2>/
   sudo dnf install -y claude-desktop-unofficial >/dev/null 2>&1 || true
   # --- end claude-desktop install ---''',
         r'''  # --- claude-desktop install (OpenMandriva) ---
-  # its .repo ships gpgcheck/repo_gpgcheck=1 but the signing key isn't importable here
+  # Deliberate trade-off: the .repo ships gpgcheck/repo_gpgcheck=1, but OM's rpm
+  # (legacy OpenPGP parser, not Sequoia) can't parse this vendor's key -
+  # `rpm --import` fails and the repo becomes unreadable, which breaks every
+  # later dnf command. So it relies on HTTPS-only trust, exactly like
+  # post-install-openmandriva.sh's OM_UNVERIFIABLE_REPOS; skip_if_unavailable
+  # keeps a repo outage from failing dnf.
   sudo sed -i 's/^gpgcheck=1/gpgcheck=0/; s/^repo_gpgcheck=1/repo_gpgcheck=0/' \
     /etc/yum.repos.d/claude-desktop-unofficial.repo 2>/dev/null || true
+  grep -q '^skip_if_unavailable' /etc/yum.repos.d/claude-desktop-unofficial.repo 2>/dev/null \
+    || echo 'skip_if_unavailable=1' | sudo tee -a /etc/yum.repos.d/claude-desktop-unofficial.repo >/dev/null 2>&1 || true
   sudo dnf makecache >/dev/null 2>&1 || true
   sudo dnf install -y --setopt=strict=0 claude-desktop-unofficial >/dev/null 2>&1 || true
   # --- end claude-desktop install ---''',

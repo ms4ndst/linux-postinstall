@@ -46,7 +46,10 @@ set_key() {
   local svc=$1 key code
   key=$(zenity --password --title="$TITLE — $(label "$svc")" 2>/dev/null) || return
   key=$(printf '%s' "$key" | tr -d '[:space:]')
-  [[ -n $key ]] || { die "Empty key — nothing stored."; }
+  if [[ -z $key ]]; then   # back to the list, don't quit the whole manager
+    zenity --error --title="$TITLE" --width=360 --text="Empty key — nothing stored." 2>/dev/null
+    return
+  fi
 
   # Sanity check: catches the "typed my login password" mistake.
   if [[ $svc == anthropic && $key != sk-ant-* ]]; then
@@ -87,8 +90,12 @@ remove_key() {
   local svc=$1
   zenity --question --title="$TITLE" --width=320 \
     --text="Remove the stored $(label "$svc") key?" 2>/dev/null || return
-  secret-tool clear service "$svc"
-  zenity --info --title="$TITLE" --width=300 --text="$(label "$svc") key removed." 2>/dev/null
+  if secret-tool clear service "$svc"; then
+    zenity --info --title="$TITLE" --width=300 --text="$(label "$svc") key removed." 2>/dev/null
+  else
+    zenity --error --title="$TITLE" --width=360 \
+      --text="Could not remove the $(label "$svc") key - is the login keyring unlocked?\nIt is still stored." 2>/dev/null
+  fi
 }
 
 while :; do

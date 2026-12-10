@@ -153,9 +153,20 @@ def find_due(sources, now):
             trigger_prop = va.get_first_property(ICalGLib.PropertyKind.TRIGGER_PROPERTY)
             if trigger_prop:
                 trig = trigger_prop.get_trigger()
-                dur = trig.get_duration()
-                if dur:
-                    notify_at = start_ts + dur.as_int()
+                notify_at = None
+                abs_time = trig.get_time()
+                if abs_time is not None and not abs_time.is_null_time():
+                    # TRIGGER;VALUE=DATE-TIME - an absolute alarm time. Its
+                    # duration is a null-but-truthy 0, which used to fire it
+                    # at the event's start instead.
+                    notify_at = floating_safe_as_timet(abs_time)
+                else:
+                    dur = trig.get_duration()
+                    if dur is not None and not dur.is_null_duration():
+                        rel = trigger_prop.get_first_parameter(ICalGLib.ParameterKind.RELATED_PARAMETER)
+                        base = end_ts if rel is not None and rel.get_related() == ICalGLib.ParameterRelated.END else start_ts
+                        notify_at = base + dur.as_int()
+                if notify_at is not None:
                     if notify_at <= now and (now - notify_at <= LOOKBACK or end_ts > now):
                         key = f"{uid}:{int(start_ts)}:{idx}"
                         summary_prop = icalcomp.get_first_property(ICalGLib.PropertyKind.SUMMARY_PROPERTY)

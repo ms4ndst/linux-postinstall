@@ -2090,8 +2090,14 @@ for rel in d.get("Releases", []):
         FAILED_PACKAGES+=("$rpmname"); ((TOTAL_FAILED++)); rm -rf "$tmpd"
         log WARNING "$label download failed - get it from https://proton.me"; return 1
     fi
-    # Refuse to install on a SHA512 mismatch (Proton always publishes one).
-    if [ -n "$sha" ] && ! echo "$sha  $tmpd/proton.rpm" | sha512sum --check --status; then
+    # Refuse to install without a valid SHA512 match. Proton always publishes
+    # one, so a missing/malformed checksum means version.json changed shape or
+    # was tampered with - fail closed instead of installing an unchecked RPM.
+    if ! [[ $sha =~ ^[0-9a-fA-F]{128}$ ]]; then
+        FAILED_PACKAGES+=("$rpmname"); ((TOTAL_FAILED++)); rm -rf "$tmpd"
+        log ERROR "$label: Proton published no usable SHA512 - refusing to install unverified (get it from https://proton.me)"; return 1
+    fi
+    if ! echo "$sha  $tmpd/proton.rpm" | sha512sum --check --status; then
         FAILED_PACKAGES+=("$rpmname"); ((TOTAL_FAILED++)); rm -rf "$tmpd"
         log ERROR "$label checksum mismatch - refusing to install"; return 1
     fi
@@ -2140,6 +2146,54 @@ install_android_tools() {
     # release build is the manual fallback if you need it.
     batch_install "Android Tools" android-tools scrcpy
     install_fdroidcl
+    install_mooring
+}
+
+install_mooring() {
+    # Mooring (github.com/ms4ndst/mooring) - a PyQt6 "Phone Link"-style hub for an
+    # Android phone. Fedora installs its prebuilt noarch RPM, but that RPM is
+    # unusable here (hardcoded /usr/lib/python3.14 site-packages + Fedora
+    # package names), so - like openmandriva-niri-setup.sh section 8b - install
+    # the latest release's source with pipx against the system PyQt6
+    # (--system-site-packages). Runtime backend under OM's names: kdeconnect,
+    # sshfs, android-tools (adb), scrcpy.
+    if command -v mooring &>/dev/null || [ -x /usr/local/bin/mooring ]; then
+        SKIPPED_PACKAGES+=("mooring"); ((TOTAL_SKIPPED++)); log INFO "Already installed: mooring"; return 0
+    fi
+    log INFO "Installing Mooring (Android phone hub, from source via pipx)..."
+    dnf install -y --setopt=strict=0 kdeconnect sshfs android-tools scrcpy \
+        python-qt6 python-jeepney python-imaging python-pip &>/dev/null || true
+    local tag tmpd d
+    tag=$(curl -fsSL https://api.github.com/repos/ms4ndst/mooring/releases/latest 2>/dev/null \
+        | grep -oE '"tag_name":[[:space:]]*"[^"]+"' | grep -oE 'v[0-9][^"]*' | head -1)
+    tmpd=$(mktemp -d)
+    if [ -n "$tag" ] && ensure_pipx \
+        && curl -fsSL --retry 3 -o "$tmpd/src.tar.gz" "https://github.com/ms4ndst/mooring/archive/refs/tags/$tag.tar.gz" \
+        && tar -xzf "$tmpd/src.tar.gz" -C "$tmpd" \
+        && d=$(find "$tmpd" -mindepth 1 -maxdepth 1 -type d | head -1) && [ -n "$d" ] \
+        && PATH="/usr/local/bin:$PATH" pipx install --global --system-site-packages "$d" &>/dev/null \
+        && { command -v mooring &>/dev/null || [ -x /usr/local/bin/mooring ]; }; then
+        install -Dm644 "$d/data/io.github.ms4ndst.Mooring.desktop" \
+            /usr/local/share/applications/io.github.ms4ndst.Mooring.desktop 2>/dev/null || true
+        install -Dm644 "$d/data/io.github.ms4ndst.Mooring.metainfo.xml" \
+            /usr/local/share/metainfo/io.github.ms4ndst.Mooring.metainfo.xml 2>/dev/null || true
+        local icon; icon=$(find "$d" -name 'io.github.ms4ndst.Mooring.svg' 2>/dev/null | head -1)
+        [ -n "$icon" ] && install -Dm644 "$icon" \
+            /usr/local/share/icons/hicolor/scalable/apps/io.github.ms4ndst.Mooring.svg 2>/dev/null
+        INSTALLED_PACKAGES+=("mooring"); ((TOTAL_INSTALLED++))
+        log SUCCESS "Installed: Mooring $tag (pair your phone in KDE Connect)"
+        # Optional PyAV for the embedded Mirror page; Pop out (scrcpy) works without it.
+        if PATH="/usr/local/bin:$PATH" pipx inject --global mooring av &>/dev/null; then
+            log SUCCESS "Installed: PyAV (av) for Mooring's embedded Mirror page"
+        else
+            log INFO "Mooring: optional PyAV not installed - the Pop out mirror (scrcpy) still works"
+        fi
+        rm -rf "$tmpd"; return 0
+    fi
+    rm -rf "$tmpd"
+    FAILED_PACKAGES+=("mooring"); ((TOTAL_FAILED++))
+    log WARNING "Mooring install failed - see https://github.com/ms4ndst/mooring (pipx install --system-site-packages <source dir>)"
+    return 1
 }
 
 install_fdroidcl() {
@@ -2287,7 +2341,10 @@ set_key() {
   local svc=$1 key code
   key=$(zenity --password --title="$TITLE — $(label "$svc")" 2>/dev/null) || return
   key=$(printf '%s' "$key" | tr -d '[:space:]')
-  [[ -n $key ]] || { die "Empty key — nothing stored."; }
+  if [[ -z $key ]]; then   # back to the list, don't quit the whole manager
+    zenity --error --title="$TITLE" --width=360 --text="Empty key — nothing stored." 2>/dev/null
+    return
+  fi
 
   # Sanity check: catches the "typed my login password" mistake.
   if [[ $svc == anthropic && $key != sk-ant-* ]]; then
@@ -2328,8 +2385,12 @@ remove_key() {
   local svc=$1
   zenity --question --title="$TITLE" --width=320 \
     --text="Remove the stored $(label "$svc") key?" 2>/dev/null || return
-  secret-tool clear service "$svc"
-  zenity --info --title="$TITLE" --width=300 --text="$(label "$svc") key removed." 2>/dev/null
+  if secret-tool clear service "$svc"; then
+    zenity --info --title="$TITLE" --width=300 --text="$(label "$svc") key removed." 2>/dev/null
+  else
+    zenity --error --title="$TITLE" --width=360 \
+      --text="Could not remove the $(label "$svc") key - is the login keyring unlocked?\nIt is still stored." 2>/dev/null
+  fi
 }
 
 while :; do
@@ -3612,6 +3673,10 @@ install_security_tools() {
         firewalld firewall-config openvpn wireguard-tools proxychains-ng torsocks
     install_keepassxc
     om_skip_unavailable ettercap "not packaged for OpenMandriva"
+
+    # "Full" = pentest + defensive: also the daemons/config the Defensive
+    # option sets up (clamd + freshclam + on-access, suricata, auditd).
+    install_security_defensive
 }
 
 # Turn the ClamAV packages into a working resident scanner: pull the signature
@@ -4182,9 +4247,10 @@ EOF
     # every dependency it has resolves from OpenMandriva's repos. There is no
     # Flathub TeamViewer package to fall back to.
     if ! is_installed teamviewer; then
+        # On failure nothing more to record: safe_install above already counted
+        # "teamviewer" as failed (a second entry double-counted it).
         install_vendor_rpm_direct teamviewer \
-            https://download.teamviewer.com/download/linux/teamviewer.x86_64.rpm "TeamViewer" \
-            || { FAILED_PACKAGES+=("teamviewer"); ((TOTAL_FAILED++)); }
+            https://download.teamviewer.com/download/linux/teamviewer.x86_64.rpm "TeamViewer" || true
     fi
     om_relax_vendor_repos  # the rpm ships its own teamviewer.repo
 }
@@ -4213,7 +4279,13 @@ EOF
         install_vendor_rpm_direct 1password \
             https://downloads.1password.com/linux/rpm/stable/x86_64/1password-latest.rpm "1Password" \
             || flatpak_install_flathub com.onepassword.OnePassword "1Password"
-        flatpak info com.onepassword.OnePassword &>/dev/null && clear_failed 1password
+        # Count one failure per app: safe_install recorded "1password" and a
+        # failed Flathub fallback records "1Password" too - keep just one.
+        if flatpak info com.onepassword.OnePassword &>/dev/null; then
+            clear_failed 1password
+        elif ! is_installed 1password; then
+            clear_failed "1Password"
+        fi
     fi
     om_relax_vendor_repos  # the rpm's install script writes its own 1password.repo
 }
@@ -4616,7 +4688,7 @@ main() {
                 esac
                 ;;
             28) reset_tracking; install_windows_support; display_summary; prompt_menu_category "Windows Software Support" "wine" "Windows Software Support (Wine)" "${INSTALLED_PACKAGES[@]}" "${SKIPPED_PACKAGES[@]}";;
-            29) reset_tracking; install_android_tools; display_summary; prompt_menu_category "Android Tools" "phone" "Android Tools (adb, fastboot, scrcpy)" "${INSTALLED_PACKAGES[@]}" "${SKIPPED_PACKAGES[@]}";;
+            29) reset_tracking; install_android_tools; display_summary; prompt_menu_category "Android Tools" "phone" "Android Tools (adb, fastboot, scrcpy, Mooring phone hub)" "${INSTALLED_PACKAGES[@]}" "${SKIPPED_PACKAGES[@]}";;
             27)
                 show_security_menu
                 read -r sec_choice

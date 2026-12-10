@@ -92,6 +92,9 @@ if [ "$(printf '%s' "$INPUT" | tr '[:upper:]' '[:lower:]')" = "reset" ]; then
   # pipeline against the real Fedora SVG, reusing this script's own
   # to_block_art rather than a second copy), so picking this is
   # indistinguishable from having never customized the logo at all.
+  # Empty the old logo first: otherwise, with no Fedora SVG, the fallback
+  # below sees a non-empty (custom) logo and the reset silently does nothing.
+  : >"$LOGO"
   if [ -f "$FEDORA_SVG" ]; then
     magick -background none "$FEDORA_SVG" -auto-orient \
       -alpha extract -alpha off -bordercolor black -border 1 -trim +repage \

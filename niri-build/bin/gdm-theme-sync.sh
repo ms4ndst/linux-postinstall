@@ -138,16 +138,30 @@ echo "Palette: base=$BASE text/fg=$FG accent=$ACCENT (~$ACCENT_NAME)   font='$FO
 # Mirrors swaybg-restore.sh, including its "a newer azote pick overrides an
 # older saved pick" rule - so --wallpaper tracks what you actually set in Azote.
 resolve_wallpaper() {
-  local cfg="$HOME/.config/niri" saved azote img
-  saved="$cfg/wallpaper-saved"
-  azote="$HOME/.local/share/azote/swaybg.json"
-  img=""
-  [ -f "$saved" ] && img=$(cat "$saved" 2>/dev/null)
-  if [ -n "$img" ] && [ -f "$img" ]; then
-    [ -f "$azote" ] && [ "$azote" -nt "$saved" ] && img=""   # newer azote wins
-  else
-    img=""
-  fi
+  # Same sources and rule as swaybg-restore.sh: the NEWEST (by mtime) of the
+  # rofi picker's wallpaper-saved, azote's ~/.azotebg (where azote writes its
+  # latest pick) and azote's older swaybg.json; first image found wins (GDM
+  # has one background, not one per output).
+  local cfg="$HOME/.config/niri" saved="$HOME/.config/niri/wallpaper-saved"
+  local azotebg="$HOME/.azotebg" azote="$HOME/.local/share/azote/swaybg.json"
+  local newest="" newest_t=0 f t img="" line
+  for f in "$saved" "$azotebg" "$azote"; do
+    [ -e "$f" ] || continue
+    t=$(stat -c %Y "$f" 2>/dev/null) || continue
+    [ "$t" -gt "$newest_t" ] && { newest_t=$t; newest=$f; }
+  done
+  case "$newest" in
+    "$saved") img=$(cat "$saved" 2>/dev/null) ;;
+    "$azotebg")
+      while IFS= read -r line; do
+        case "$line" in *swaybg*-i*) ;; *) continue ;; esac
+        img=$(sed -n 's/.*-i "\([^"]*\)".*/\1/p' <<<"$line")
+        [ -z "$img" ] && img=$(sed -n "s/.*-i '\\([^']*\\)'.*/\\1/p" <<<"$line")
+        [ -n "$img" ] && [ -f "$img" ] && break
+        img=""
+      done < "$azotebg" ;;
+  esac
+  [ -n "$img" ] && [ -f "$img" ] || img=""
   if [ -z "$img" ] && [ -f "$azote" ] && command -v jq >/dev/null 2>&1; then
     img=$(jq -r 'first(.[] | select(.path) | .path) // empty' "$azote" 2>/dev/null)
     [ -n "$img" ] && [ -f "$img" ] || img=""
