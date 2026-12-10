@@ -412,7 +412,7 @@ binds {
     Mod+Tab { toggle-overview; }
 
     // --- lock / screenshot / power ---
-    Mod+Alt+L hotkey-overlay-title="Lock the screen" { spawn-sh "~/.local/bin/lock.sh --with-screensaver"; }
+    Mod+Alt+L hotkey-overlay-title="Lock the screen" { spawn-sh "~/.local/bin/lock.sh"; }
     // grim + slurp + satty (the rice's editor). niri's own `screenshot` action
     // is still available on Ctrl/Alt+Print below.
     Print { spawn-sh "~/.local/bin/fresh-env ~/.local/bin/screenshot.sh"; }

@@ -19,7 +19,7 @@ choice=$(printf '<span foreground="%s" font="JetBrainsMono Nerd Font 26"></sp
   "$GREEN" "$CYAN" "$YELLOW" "$MAGENTA" "$RED" \
   | rofi -dmenu -markup-rows -i -p "" -theme ~/.config/rofi/current-powermenu.rasi)
 case "$choice" in
-  *""*)     ~/.local/bin/lock.sh --with-screensaver ;;
+  *""*)     ~/.local/bin/lock.sh ;;
   *""*)  systemctl suspend ;;
   *""*)   niri msg action quit ;;
   *""*)   systemctl reboot ;;

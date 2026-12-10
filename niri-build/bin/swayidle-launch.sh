@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Idle management for the Niri rice via swayidle (it speaks the wayland idle
 # protocol niri implements). Timings:
-#   - screensaver+lock after SS_MIN minutes idle (lock.sh --with-screensaver)
+#   - screensaver after SS_MIN minutes idle, then the lock when it is dismissed
+#     or a minute later (lock.sh --idle)
 #   - power the displays off 30min after that; power back on when activity resumes
 #   - before sleep: lock first so resume lands on the lock screen
 # SS_MIN is read from ~/.config/rice/screensaver-timeout (a single integer, in
@@ -69,11 +70,15 @@ fi
 pkill -x swayidle 2>/dev/null
 for _ in 1 2 3 4 5; do pgrep -x swayidle >/dev/null 2>&1 || break; sleep 0.1; done
 
+# -w makes swayidle wait for EVERY command, and its event loop is stuck while
+# it waits. before-sleep relies on that (lock.sh returns once swaylock -f has
+# locked), but the idle lock is backgrounded (&): it runs the screensaver for
+# up to a minute, and a blocked loop would also skip the display power-off.
 # Build the argument list so a timeout of 0 cleanly disables the screensaver/
 # lock while still keeping display power-off and lock-before-sleep.
 args=( -w )
 if [ "$SS_MIN" -gt 0 ]; then
-  args+=( timeout "$((SS_MIN * 60))" "$HOME/.local/bin/lock.sh --with-screensaver" )
+  args+=( timeout "$((SS_MIN * 60))" "$HOME/.local/bin/lock.sh --idle &" )
   off=$(( (SS_MIN + 30) * 60 ))
 else
   off=3000

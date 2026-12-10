@@ -418,7 +418,7 @@ bindsym $mod+shift+r reload
 bindsym $mod+shift+e exec swaynag -t warning -m 'Exit sway?' -B 'Yes' 'swaymsg exit'
 
 # --- lock / screenshot / power ---
-bindsym $mod+l exec ~/.local/bin/lock.sh --with-screensaver
+bindsym $mod+l exec ~/.local/bin/lock.sh
 bindsym $mod+shift+p exec ~/.local/bin/fresh-env ~/.local/bin/powermenu.sh
 # grim + slurp replace flameshot gui (region select -> save + copy).
 bindsym Print exec ~/.local/bin/fresh-env ~/.local/bin/screenshot.sh
@@ -2974,8 +2974,8 @@ chmod +x "$BIN/swaybg-restore.sh"
 cat > "$BIN/swayidle-launch.sh" <<'RICE_EOF'
 #!/usr/bin/env bash
 # Idle management for the Sway rice via swayidle. Timings:
-#   - screensaver+lock after SS_MIN minutes idle (lock.sh --with-screensaver,
-#     which blanks immediately on lock via its own logic)
+#   - screensaver after SS_MIN minutes idle, then the lock when it is dismissed
+#     or a minute later (lock.sh --idle)
 #   - power the displays off 30min after that; power back on when activity resumes
 #   - before sleep: lock first so resume lands on the lock screen
 # SS_MIN is read from ~/.config/rice/screensaver-timeout (a single integer, in
@@ -3042,11 +3042,15 @@ fi
 pkill -x swayidle 2>/dev/null
 for _ in 1 2 3 4 5; do pgrep -x swayidle >/dev/null 2>&1 || break; sleep 0.1; done
 
+# -w makes swayidle wait for EVERY command, and its event loop is stuck while
+# it waits. before-sleep relies on that (lock.sh returns once swaylock -f has
+# locked), but the idle lock is backgrounded (&): it runs the screensaver for
+# up to a minute, and a blocked loop would also skip the display power-off.
 # Build the argument list so a timeout of 0 cleanly disables the screensaver/
 # lock while still keeping display power-off and lock-before-sleep.
 args=( -w )
 if [ "$SS_MIN" -gt 0 ]; then
-  args+=( timeout "$((SS_MIN * 60))" "$HOME/.local/bin/lock.sh --with-screensaver" )
+  args+=( timeout "$((SS_MIN * 60))" "$HOME/.local/bin/lock.sh --idle &" )
   off=$(( (SS_MIN + 30) * 60 ))
 else
   off=3000
@@ -6699,20 +6703,24 @@ cat > "$BIN/lock.sh" <<'RICE_EOF'
 # seeded from github.com/catppuccin/swaylock) over a blurred live screenshot,
 # with a random fortune quote baked in below the indicator - and, when the
 # binary is swaylock-effects, a live clock at center.
-# Guard against overlapping invocations: swayidle calls this on idle/sleep AND
-# Mod+l calls it directly - flock closes the TOCTOU gap so a second swaylock
-# never starts on top of one already holding the session.
-exec 9>"${XDG_RUNTIME_DIR:-/tmp}/lock.sh.lock"
-flock -n 9 || exit 0
-
+# Two ways in:
+#   lock.sh         lock NOW (Mod+l, App Menu, power menu, swayidle's
+#                   before-sleep). swaylock -f returns only once the session
+#                   is locked, so swayidle -w holds suspend until it really is.
+#   lock.sh --idle  swayidle's idle timeout: show the block-art screensaver as
+#                   a pre-lock stage, then lock when it is dismissed or after
+#                   IDLE_GRACE seconds, whichever comes first.
+# The screensaver is an ordinary window - compositor keybinds still work under
+# it and nothing can draw on top of a real lock - so it must never stand in
+# for the lock itself. Any other argument (e.g. the old --with-screensaver)
+# locks immediately.
+RUN="${XDG_RUNTIME_DIR:-/tmp}"
+STAMP="$RUN/lock.sh.locked"   # when the last lock started (ns since epoch)
+IDLE_GRACE=60
 LOCKCFG="$HOME/.config/swaylock/config"
-
-# --with-screensaver (passed by swayidle's idle timeout and the Mod+l keybind)
-# runs the block-art screensaver first; any keypress dismisses it straight into
-# the real password lock below - dismissing early does NOT cancel the lock.
-if [ "$1" = "--with-screensaver" ]; then
-  kitty --class Screensaver -e ~/.local/bin/screensaver.sh
-fi
+locked() { pgrep -x swaylock >/dev/null 2>&1; }
+locked && exit 0
+START="$(date +%s%N)"
 
 # NOTE: do NOT blank the displays with an explicit sway power-off:
 # `swaymsg "output * power off"` has NO wake-on-input (only swayidle's
@@ -6759,23 +6767,51 @@ while read -r name w h; do
 done < <(swaymsg -t get_outputs 2>/dev/null | \
          jq -r '.[] | select(.active) | "\(.name) \(.current_mode.width) \(.current_mode.height)"')
 
+# --idle: the screensaver first. The backgrounds above were captured before it
+# opened (the blurred desktop, not the screensaver), so the lock below starts
+# the moment it ends.
+if [ "${1:-}" = "--idle" ]; then
+  kitty --class Screensaver -e ~/.local/bin/screensaver.sh &
+  ss=$!
+  for _ in $(seq $((IDLE_GRACE * 4))); do
+    kill -0 "$ss" 2>/dev/null || break
+    # Locked by another path meanwhile (before-sleep, the keybind) - and maybe
+    # already unlocked again: this idle cycle is over, don't lock twice.
+    if locked || [ "$(cat "$STAMP" 2>/dev/null || echo 0)" -gt "$START" ]; then
+      kill "$ss" 2>/dev/null
+      exit 0
+    fi
+    sleep 0.25
+  done
+  kill "$ss" 2>/dev/null
+fi
+
+# Serialize the actual locking: a concurrent call (the idle deadline racing
+# before-sleep or the keybind) waits here, then finds swaylock running.
+exec 9>"$RUN/lock.sh.lock"
+# A timeout must still lock (fail secure), never give up unlocked.
+flock -w 30 9 || :
+locked && exit 0
+date +%s%N > "$STAMP"
+
 # swaylock-effects (the fork with the live --clock) takes priority when the
 # binary supports it; plain swaylock uses the same backgrounds, just without
 # the clock. NOTE: this fork (jirutka v1.7.0.0) has no --time-color/
 # --date-color - the clock renders in the config's text-color (Catppuccin
 # cdd6f4) instead of the preview's lavender.
 if swaylock --help 2>&1 | grep -q -- "--effect-blur"; then
-  swaylock -C "$LOCKCFG" "${IMAGES[@]}" \
+  swaylock -f -C "$LOCKCFG" "${IMAGES[@]}" \
     --indicator-idle-visible \
     --clock \
     --timestr '%H:%M:%S' \
-    --datestr '%a, %d/%m/%Y'
+    --datestr '%a, %d/%m/%Y' 9>&- \
+    || swaylock -f -C "$LOCKCFG" 9>&- || swaylock -f 9>&-
 elif command -v swaylock >/dev/null 2>&1; then
   if [ "${#IMAGES[@]}" -gt 0 ]; then
-    swaylock -C "$LOCKCFG" "${IMAGES[@]}"
+    swaylock -f -C "$LOCKCFG" "${IMAGES[@]}" 9>&- || swaylock -f -C "$LOCKCFG" 9>&- || swaylock -f 9>&-
   else
     # no fortune-possible backgrounds (grim/magick failed): flat Mocha lock
-    swaylock -C "$LOCKCFG"
+    swaylock -f -C "$LOCKCFG" 9>&- || swaylock -f 9>&-
   fi
 else
   echo "lock.sh: swaylock is not installed" >&2
@@ -6835,7 +6871,7 @@ fi
 
 # ----------------------------------------------------------------------------
 # 11a. Block-art screensaver (Terminal Text Effects) - Mod+Escape, and shown
-#      automatically before an idle-triggered lock (see --with-screensaver
+#      automatically before an idle-triggered lock (see lock.sh --idle
 #      above). Inspired by Omarchy's built-in one, same underlying tool
 #      (`tte`) AND the same logo style Omarchy itself ships (a solid Unicode
 #      half-block render, not typed ASCII letters), just run in a plain
@@ -7061,7 +7097,7 @@ choice=$(printf '<span foreground="%s" font="JetBrainsMono Nerd Font 26"></sp
   "$GREEN" "$CYAN" "$YELLOW" "$MAGENTA" "$RED" \
   | rofi -dmenu -markup-rows -i -p "" -theme ~/.config/rofi/current-powermenu.rasi)
 case "$choice" in
-  *""*)     ~/.local/bin/lock.sh --with-screensaver ;;
+  *""*)     ~/.local/bin/lock.sh ;;
   *""*)  systemctl suspend ;;
   *""*)   swaymsg exit ;;
   *""*)   systemctl reboot ;;
@@ -8198,7 +8234,7 @@ COMMANDS=(
   "copyq toggle"
   "~/.local/bin/colorpicker.sh"
   "~/.local/bin/screenshot-tool.sh"
-  "~/.local/bin/lock.sh --with-screensaver"
+  "~/.local/bin/lock.sh"
   "~/.local/bin/powermenu.sh"
   "swaymsg reload"
   "~/.local/bin/waybar-launch.sh"

@@ -57,7 +57,7 @@ COMMANDS=(
   "copyq toggle"
   "~/.local/bin/colorpicker.sh"
   "~/.local/bin/screenshot-tool.sh"
-  "~/.local/bin/lock.sh --with-screensaver"
+  "~/.local/bin/lock.sh"
   "~/.local/bin/powermenu.sh"
   "~/.local/bin/niri-mod.sh"
   "~/.local/bin/waybar-launch.sh"

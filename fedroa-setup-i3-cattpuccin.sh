@@ -726,7 +726,7 @@ bindsym $mod+shift+r restart
 bindsym $mod+shift+e exec i3-nagbar -t warning -m 'Exit i3?' -B 'Yes' 'i3-msg exit'
 
 # --- lock / screenshot / power ---
-bindsym $mod+l exec --no-startup-id ~/.local/bin/lock.sh --with-screensaver
+bindsym $mod+l exec --no-startup-id ~/.local/bin/lock.sh
 bindsym $mod+shift+p exec --no-startup-id ~/.local/bin/powermenu.sh
 bindsym Print exec --no-startup-id "flameshot gui || import /tmp/shot-$(date +%s).png"
 
@@ -1003,9 +1003,9 @@ exec --no-startup-id dex-autostart -a -e i3
 # gated behind generic detection, matching the same fix already offered as
 # a manual Peripherals menu action in post-install-fedora.sh.
 exec --no-startup-id ~/.local/bin/fix-mx-scroll.sh
-exec --no-startup-id xss-lock --transfer-sleep-lock -- ~/.local/bin/lock.sh --with-screensaver
+exec --no-startup-id xss-lock --transfer-sleep-lock -- ~/.local/bin/lock.sh --idle
 # Idle-based lock: screensaver activation at 20min (triggers xss-lock ->
-# lock.sh --with-screensaver, which force-blanks the display immediately on
+# lock.sh --idle: screensaver, then i3lock, which force-blanks the display immediately on
 # lock regardless of these DPMS timers - see lock_and_blank() in lock.sh).
 # DPMS standby/suspend/off all at 50min is a fallback for total abandonment
 # (screensaver.sh has no timeout of its own - it just keeps rendering until
@@ -50196,31 +50196,50 @@ EOF
 log "Writing lock script..."
 cat > "$BIN/lock.sh" <<'EOF'
 #!/usr/bin/env bash
-# Guard against overlapping invocations. xss-lock calls this script on
-# idle/sleep AND Mod+l calls it directly, bypassing xss-lock entirely - if
-# both fire close together (e.g. pressing Mod+l right as an idle-triggered
-# lock is already showing the screensaver), a second i3lock process starts
-# and can never win the X11 pointer/keyboard grab the first one already
-# holds. i3lock retries for ~10s, displays "lock failed!" on screen, then
-# gives up and exits - a real i3lock-color behavior (confirmed straight
-# from i3lock.c/unlock_indicator.c on github.com/Raymo111/i3lock-color:
-# grab_pointer_and_keyboard is retried for 1000ms then 9000ms before
-# STATE_I3LOCK_LOCK_FAILED renders lock_failed_text and errx()s out) - not
-# a bug in this script, but a race this script can trivially avoid by just
-# not starting a redundant instance. flock (not a plain `pgrep i3lock`
-# check) closes the TOCTOU gap between two lock.sh processes checking and
-# acting at the same time.
-exec 9>"${XDG_RUNTIME_DIR:-/tmp}/lock.sh.lock"
-flock -n 9 || exit 0
+# Two ways in:
+#   lock.sh         lock NOW (Mod+l, App Menu, power menu).
+#   lock.sh --idle  xss-lock (X screensaver activation): show the block-art
+#                   screensaver as a pre-lock stage, then lock when it is
+#                   dismissed or after IDLE_GRACE seconds, whichever comes
+#                   first. xss-lock runs the SAME command before suspend; it
+#                   sets XSS_SLEEP_LOCK_FD only then, so a sleep-triggered
+#                   call skips the screensaver and locks at once.
+# The screensaver is an ordinary window - i3 keybinds still work under it and
+# nothing can draw over i3lock's grab - so it must never stand in for the lock
+# itself. Any other argument (e.g. the old --with-screensaver) locks at once.
+#
+# Two concurrent i3locks fight over the X11 pointer/keyboard grab: the loser
+# retries ~10s, shows "lock failed!" and exits (i3lock-color's
+# grab_pointer_and_keyboard). So the actual locking below is serialized with
+# flock and skipped when i3lock is already running.
+RUN="${XDG_RUNTIME_DIR:-/tmp}"
+STAMP="$RUN/lock.sh.locked"   # when the last lock started (ns since epoch)
+IDLE_GRACE=60
+locked() { pgrep -x i3lock >/dev/null 2>&1; }
+locked && exit 0
+START="$(date +%s%N)"
 
-# --with-screensaver (passed by both xss-lock on idle activation and the
-# Mod+l keybind) runs the block-art screensaver first; dismissing it (any
-# keypress) proceeds straight into the real password-protected lock below -
-# unlike Omarchy's version, dismissing early does NOT cancel the pending
-# lock, so locking stays fully enforced either way.
-if [ "$1" = "--with-screensaver" ]; then
-  kitty --class Screensaver -e ~/.local/bin/screensaver.sh
+if [ "${1:-}" = "--idle" ] && [ -z "${XSS_SLEEP_LOCK_FD:-}" ]; then
+  kitty --class Screensaver -e ~/.local/bin/screensaver.sh &
+  ss=$!
+  for _ in $(seq $((IDLE_GRACE * 4))); do
+    kill -0 "$ss" 2>/dev/null || break
+    # Locked by another path meanwhile (suspend, Mod+l) - and maybe already
+    # unlocked again: this idle cycle is over, don't lock twice.
+    if locked || [ "$(cat "$STAMP" 2>/dev/null || echo 0)" -gt "$START" ]; then
+      kill "$ss" 2>/dev/null
+      exit 0
+    fi
+    sleep 0.25
+  done
+  kill "$ss" 2>/dev/null
 fi
+
+exec 9>"$RUN/lock.sh.lock"
+# A timeout must still lock (fail secure), never give up unlocked.
+flock -w 30 9 || :
+locked && exit 0
+date +%s%N > "$STAMP"
 
 # Color flags are i3lock-color-only - stock i3lock rejects unknown options
 # and would just fail to lock. The tokariew COPR build of i3lock-color
@@ -50252,7 +50271,7 @@ fi
 # even a no-op one), so back to a single call now that the real cause is
 # fixed at the compositor level instead.
 lock_and_blank() {
-  "$@" &
+  "$@" 9>&- &
   local pid=$!
   xset dpms force off
   wait "$pid"
@@ -50471,7 +50490,7 @@ sudo chmod +x /etc/systemd/system-sleep/i3-dpms-wake
 
 # ----------------------------------------------------------------------------
 # 11a. Block-art screensaver (Terminal Text Effects) - Mod+Escape, and shown
-#      automatically before an idle-triggered lock (see --with-screensaver
+#      automatically before an idle-triggered lock (see lock.sh --idle
 #      above). Inspired by Omarchy's built-in one, same underlying tool
 #      (`tte`) AND the same logo style Omarchy itself ships (a solid Unicode
 #      half-block render, not typed ASCII letters), just run in a plain
@@ -50664,7 +50683,7 @@ choice=$(printf '<span foreground="%s" font="JetBrainsMono Nerd Font 26"></sp
   "$GREEN" "$CYAN" "$YELLOW" "$MAGENTA" "$RED" \
   | rofi -dmenu -markup-rows -i -p "" -theme ~/.config/rofi/current-powermenu.rasi)
 case "$choice" in
-  *""*)     ~/.local/bin/lock.sh --with-screensaver ;;
+  *""*)     ~/.local/bin/lock.sh ;;
   *""*)  systemctl suspend ;;
   *""*)   i3-msg exit ;;
   *""*)   systemctl reboot ;;
@@ -51539,7 +51558,7 @@ COMMANDS=(
   "~/.local/bin/cliamp-toggle.sh"
   "copyq toggle"
   "~/.local/bin/colorpicker.sh"
-  "~/.local/bin/lock.sh --with-screensaver"
+  "~/.local/bin/lock.sh"
   "~/.local/bin/powermenu.sh"
   "i3-msg reload"
   "i3-msg restart"
