@@ -491,6 +491,30 @@ def adapt_config(cfg, name):
     #     config to 24-hour time so every theme's clock matches.
     force_24h(cfg)
 
+    # 3b-ii-a. A calendar on every clock (user request). The built-in clock
+    #     shows its month calendar on hover through {calendar}; a custom/clock
+    #     (`date +'...'` exec) only shows what it prints, so those themes had
+    #     no calendar at all. Point them at waybar-clock.py with the theme's
+    #     own date format: same text, plus a month-calendar tooltip. And a
+    #     left click opens the calendar app wherever the clock has no
+    #     format-alt toggle (with one, left click stays the toggle - see 3b).
+    cblk = cfg.get("custom/clock")
+    if isinstance(cblk, dict):
+        m = re.match(r"^date \+'([^']*)'( \| tr '\[:upper:\]' '\[:lower:\]')?$",
+                     str(cblk.get("exec", "")).strip())
+        if m:
+            cblk["exec"] = "~/.local/bin/waybar-clock.py --format '%s'%s" % (
+                m.group(1), " --lower" if m.group(2) else "")
+            cblk["return-type"] = "json"
+            cblk["tooltip"] = True
+        else:
+            print("theme %s: custom/clock exec not a plain date command, "
+                  "no calendar tooltip" % name)
+    for ck in ("clock", "custom/clock"):
+        block = cfg.get(ck)
+        if isinstance(block, dict) and "format-alt" not in block:
+            block["on-click"] = "GTK_THEME=Rice-%s gnome-calendar" % name
+
     # 3b-iii. Japanese numerals for number-style desktop widgets, consistent
     #     and complete (see japanify_workspaces).
     japanify_workspaces(cfg)
@@ -725,11 +749,11 @@ def adapt_config(cfg, name):
         cfg["margin-left"] = 0
         cfg["margin-right"] = 0
 
-    # 3f2f. v2.5d (user request): v2.5c at the top of the screen instead of
-    #       the bottom, plus a "|" divider between the caffeine indicator and
-    #       the tray - the same custom/separator v2.5c already uses between
-    #       cpu and the weather.
-    if name == "v2.5d":
+    # 3f2f. v2.5c (user request): start at the top of the screen instead of
+    #       the bottom (its own TOP/BOTTOM button still flips it), plus a "|"
+    #       divider between the caffeine indicator and the tray - the same
+    #       custom/separator it already uses between cpu and the weather.
+    if name == "v2.5c":
         cfg["position"] = "top"
         for _lk in LAYOUT_KEYS:
             _arr = cfg.get(_lk)
@@ -1454,7 +1478,6 @@ THEME_CSS_PATCHES["v2.1-4"] = THEME_CSS_PATCHES["v2.1-2"].replace(
 # THEME_CSS_SUBS / THEME_CSS_PATCHES can key on the new name.
 DERIVED_THEMES = {
     "v2.1-4": "v2.1-2",
-    "v2.5d": "v2.5c",
 }
 
 

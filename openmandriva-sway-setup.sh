@@ -1453,6 +1453,30 @@ def adapt_config(cfg, name):
     #     config to 24-hour time so every theme's clock matches.
     force_24h(cfg)
 
+    # 3b-ii-a. A calendar on every clock (user request). The built-in clock
+    #     shows its month calendar on hover through {calendar}; a custom/clock
+    #     (`date +'...'` exec) only shows what it prints, so those themes had
+    #     no calendar at all. Point them at waybar-clock.py with the theme's
+    #     own date format: same text, plus a month-calendar tooltip. And a
+    #     left click opens the calendar app wherever the clock has no
+    #     format-alt toggle (with one, left click stays the toggle - see 3b).
+    cblk = cfg.get("custom/clock")
+    if isinstance(cblk, dict):
+        m = re.match(r"^date \+'([^']*)'( \| tr '\[:upper:\]' '\[:lower:\]')?$",
+                     str(cblk.get("exec", "")).strip())
+        if m:
+            cblk["exec"] = "~/.local/bin/waybar-clock.py --format '%s'%s" % (
+                m.group(1), " --lower" if m.group(2) else "")
+            cblk["return-type"] = "json"
+            cblk["tooltip"] = True
+        else:
+            print("theme %s: custom/clock exec not a plain date command, "
+                  "no calendar tooltip" % name)
+    for ck in ("clock", "custom/clock"):
+        block = cfg.get(ck)
+        if isinstance(block, dict) and "format-alt" not in block:
+            block["on-click"] = "GTK_THEME=Rice-%s gnome-calendar" % name
+
     # 3b-iii. Japanese numerals for number-style desktop widgets, consistent
     #     and complete (see japanify_workspaces).
     japanify_workspaces(cfg)
@@ -1687,11 +1711,11 @@ def adapt_config(cfg, name):
         cfg["margin-left"] = 0
         cfg["margin-right"] = 0
 
-    # 3f2f. v2.5d (user request): v2.5c at the top of the screen instead of
-    #       the bottom, plus a "|" divider between the caffeine indicator and
-    #       the tray - the same custom/separator v2.5c already uses between
-    #       cpu and the weather.
-    if name == "v2.5d":
+    # 3f2f. v2.5c (user request): start at the top of the screen instead of
+    #       the bottom (its own TOP/BOTTOM button still flips it), plus a "|"
+    #       divider between the caffeine indicator and the tray - the same
+    #       custom/separator it already uses between cpu and the weather.
+    if name == "v2.5c":
         cfg["position"] = "top"
         for _lk in LAYOUT_KEYS:
             _arr = cfg.get(_lk)
@@ -2416,7 +2440,6 @@ THEME_CSS_PATCHES["v2.1-4"] = THEME_CSS_PATCHES["v2.1-2"].replace(
 # THEME_CSS_SUBS / THEME_CSS_PATCHES can key on the new name.
 DERIVED_THEMES = {
     "v2.1-4": "v2.1-2",
-    "v2.5d": "v2.5c",
 }
 
 
@@ -6036,6 +6059,74 @@ if __name__ == "__main__":
     main()
 RICE_EOF
 chmod +x "$BIN/waybar-theme-picker.py"
+
+cat > "$BIN/waybar-clock.py" <<'RICE_EOF'
+#!/usr/bin/env python3
+"""Clock text + month-calendar tooltip for themes whose clock is a custom
+waybar module (custom/clock) rather than waybar's built-in clock.
+
+The built-in clock gets its calendar tooltip from {calendar}; a custom
+module only shows what its exec prints, so these themes had a bare time
+with no calendar on hover. hancore-theme-gen.py points their custom/clock
+at this script with the theme's own date format, keeping the text exactly
+as before (including the lower-casing some themes do with `tr`).
+
+Usage: waybar-clock.py --format '%H:%M - %A, %b %d' [--lower]
+Prints one waybar JSON line: {"text": ..., "tooltip": <calendar markup>}.
+Calendar colours follow the active theme (~/.config/waybar/palette.css).
+"""
+import argparse, calendar, datetime, html, json, os, re
+
+
+def palette():
+    pal = {"accent": "#cba6f7", "foreground": "#cdd6f4", "border-inactive": "#6c7086"}
+    try:
+        s = open(os.path.expanduser("~/.config/waybar/palette.css"), encoding="utf-8").read()
+        for k in pal:
+            m = re.search(r"@define-color\s+%s\s+(#[0-9a-fA-F]{6})" % re.escape(k), s)
+            if m:
+                pal[k] = m.group(1)
+    except OSError:
+        pass
+    return pal
+
+
+def month_markup(today, pal):
+    cal = calendar.Calendar(firstweekday=0)          # weeks start on Monday
+    title = today.strftime("%B %Y")
+    lines = ["<span color='%s'><b>%s</b></span>" % (pal["accent"], html.escape(title.center(20)))]
+    days = " ".join(calendar.day_abbr[(i) % 7][:2] for i in range(7))
+    lines.append("<span color='%s'><b>%s</b></span>" % (pal["border-inactive"], days))
+    for week in cal.monthdayscalendar(today.year, today.month):
+        cells = []
+        for d in week:
+            if d == 0:
+                cells.append("  ")
+            elif d == today.day:
+                cells.append("<span color='%s'><b><u>%2d</u></b></span>" % (pal["accent"], d))
+            else:
+                cells.append("%2d" % d)
+        lines.append(" ".join(cells))
+    return "<span font_family='monospace'>%s</span>" % "\n".join(lines)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--format", default="%H:%M")
+    ap.add_argument("--lower", action="store_true")
+    a = ap.parse_args()
+    now = datetime.datetime.now()
+    text = now.strftime(a.format)
+    if a.lower:
+        text = text.lower()
+    print(json.dumps({"text": text, "tooltip": month_markup(now.date(), palette()),
+                      "class": "clock"}, ensure_ascii=False), flush=True)
+
+
+if __name__ == "__main__":
+    main()
+RICE_EOF
+chmod +x "$BIN/waybar-clock.py"
 cat > "$BIN/set-window-opacity.sh" <<'RICE_EOF'
 #!/usr/bin/env bash
 # Set global window transparency for the sway rice. Rewrites the catch-all

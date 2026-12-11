@@ -133,6 +133,11 @@ def make_home(home, theme_dir, name):
             with open(p, "w") as f:
                 f.write("#!/bin/bash\n" + body + "\n")
             os.chmod(p, 0o755)
+    # real (harmless) rice helpers the bars run: the custom/clock themes'
+    # clock text comes from waybar-clock.py
+    for n in ("waybar-clock.py",):
+        shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin", n),
+                    os.path.join(bin_dir, n))
     wb = os.path.join(home, ".config/waybar")
     os.makedirs(os.path.join(wb, "themes"))
     dst = os.path.join(wb, "themes", name)
