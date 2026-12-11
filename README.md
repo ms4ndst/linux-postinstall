@@ -1441,11 +1441,15 @@ The niri and Sway rices open these as small floating windows over whatever you'r
     <td valign="top"><img src="screenshots/popup-powermenu.png" alt="Power menu: lock, suspend, log out, reboot and power off" width="420"></td>
     <td valign="top"><img src="screenshots/popup-power-profile.png" alt="Power profile picker: Performance, Balanced and Power Saver" width="420"></td>
   </tr>
+  <tr>
+    <th colspan="2">Desktop Theme picker (App Menu → Desktop Theme)</th>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top"><img src="screenshots/theme-picker.png" alt="Desktop Theme picker: a list of theme names, each with a preview of its waybar, the current theme highlighted" width="852"></td>
+  </tr>
 </table>
 
 **Desktop Theme picker** (App Menu → Desktop Theme, niri and Sway): every theme is listed with a picture of its bar, so you can see what you're choosing. Type to filter, use the arrow keys, and press Enter to apply or Esc to cancel. The list opens on the current theme.
-
-<img src="screenshots/theme-picker.png" alt="Desktop Theme picker: a list of theme names, each with a preview of its waybar, the current theme highlighted" width="760">
 
 The previews are pictures rendered in advance with demo data, not live bars: the weather, update count and Wi-Fi name in them are made up. The installers download them from this repo into `~/.local/share/waybar-theme-previews/`. To re-render them after the themes change, run `python3 -I niri-build/render-waybar-previews.py`. It draws each bar in a private headless sway, with stub data for every module that could show something from your machine. The picker needs GTK 4 and PyGObject. Without them, or without the previews, the entry falls back to the plain rofi list.
 
