@@ -1641,7 +1641,7 @@ def adapt_config(cfg, name):
     #       10 - narrowed by 3f2d below to fit the CC meter in the row.)
     #       v2.1-4 is a derived copy of v2.1-2 (see DERIVED_THEMES) and gets
     #       the exact same widget treatment.
-    if name in ("v2.1-2", "v2.1-4"):
+    if name in ("v2.1-2", "v2.1-4", "v2.1-2b"):
         _ORANGE, _EMPTY = "#f2b35c", "#6e6a86"
         _CELLS = 6
 
@@ -1702,11 +1702,14 @@ def adapt_config(cfg, name):
     #       japanify_workspaces deliberately leaves alone - and a state key
     #       like "active" would win over digit keys - so replace the map
     #       outright. Margins 0 so the solid bar runs flush edge-to-edge.
-    if name == "v2.1-4":
+    #       v2.1-2b (user request) is v2.1-2 with only the numerals change:
+    #       same floating islands, 一二三 … instead of the state glyphs.
+    if name in ("v2.1-4", "v2.1-2b"):
         for _wk in ("niri/workspaces", "sway/workspaces"):
             if isinstance(cfg.get(_wk), dict):
                 cfg[_wk]["format"] = "{icon}"
                 cfg[_wk]["format-icons"] = dict(JP_NUM)
+    if name == "v2.1-4":
         cfg["margin-top"] = 0
         cfg["margin-left"] = 0
         cfg["margin-right"] = 0
@@ -2409,6 +2412,9 @@ THEME_CSS_PATCHES = {
 # instead of v2.1-2's three floating rounded islands - the v7.2 look: one
 # opaque strip with a hairline bottom border + drop shadow, and the module
 # groups flattened onto it (no own background/border/shadow/radius).
+# v2.1-2b: v2.1-2 with Japanese desktop numerals - the same CSS as v2.1-2.
+THEME_CSS_PATCHES["v2.1-2b"] = THEME_CSS_PATCHES["v2.1-2"].replace(
+    "v2.1-2 meter labels", "v2.1-2b meter labels")
 THEME_CSS_PATCHES["v2.1-4"] = THEME_CSS_PATCHES["v2.1-2"].replace(
     "v2.1-2 meter labels", "v2.1-4 meter labels") + (
     "/* --- appended by this rice's installer: v2.1-4 solid bar --- */\n"
@@ -2440,6 +2446,7 @@ THEME_CSS_PATCHES["v2.1-4"] = THEME_CSS_PATCHES["v2.1-2"].replace(
 # THEME_CSS_SUBS / THEME_CSS_PATCHES can key on the new name.
 DERIVED_THEMES = {
     "v2.1-4": "v2.1-2",
+    "v2.1-2b": "v2.1-2",
 }
 
 
