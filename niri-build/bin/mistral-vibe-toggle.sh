@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
-# Summon/stash the Mistral Vibe web app (chat.mistral.ai) via the niri
-# scratchpad emulation (Mod+Shift+A). Mistral ships no Linux desktop app, so it
-# runs in a Chromium-family browser's --app mode (no tabs/toolbar) in its own
-# profile dir, so --class takes effect and the sign-in is kept between launches.
+# Summon/stash Mistral Vibe via the niri scratchpad emulation (Mod+Shift+A).
+# Prefers Mistral's official Vibe Desktop app (app-id ai.mistral.lechat.desktop),
+# installed per user by vibe-desktop-install.sh (App Menu -> Install Vibe
+# Desktop). Until it is installed, falls back to the chat.mistral.ai web app in
+# a Chromium-family browser's --app mode (no tabs/toolbar) in its own profile
+# dir, so --class takes effect and the sign-in is kept between launches.
 set -u
+if [ -x "$HOME/.local/bin/vibe-desktop" ] && [ -x "$HOME/.local/share/vibe-desktop/Vibe.AppImage" ]; then
+  exec ~/.local/bin/niri-scratch.sh '^ai\.mistral\.lechat\.desktop$' ~/.local/bin/vibe-desktop
+fi
+
 profile="$HOME/.local/share/mistral-vibe-app"
 url="https://chat.mistral.ai"
 
@@ -26,7 +32,7 @@ if [ ${#browser[@]} -eq 0 ] && command -v flatpak >/dev/null 2>&1; then
   done
 fi
 if [ ${#browser[@]} -eq 0 ]; then
-  notify-send "Mistral Vibe" "Needs a Chromium-based browser (Chrome, Chromium, Brave, Edge or Vivaldi) - install one from the post-install script's Browsers category." 2>/dev/null
+  notify-send "Mistral Vibe" "Install Vibe Desktop (App Menu -> Install Vibe Desktop), or a Chromium-based browser (Chrome, Chromium, Brave, Edge or Vivaldi) for the web app." 2>/dev/null
   exit 1
 fi
 

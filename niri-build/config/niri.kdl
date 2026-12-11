@@ -179,10 +179,11 @@ window-rule {
     default-column-width { proportion 0.7; }
     default-window-height { proportion 0.7; }
 }
-// Mistral Vibe web app: pin the floating size so it matches Claude's window
-// (the browser profile otherwise remembers an over-tall window that doesn't fit).
+// Mistral Vibe: the official Vibe Desktop app (ai.mistral.lechat.desktop) or
+// the web-app fallback (MistralVibe). Pin the floating size so it matches
+// Claude's window (the app otherwise remembers an over-tall window that doesn't fit).
 window-rule {
-    match app-id=r#"^MistralVibe$"#
+    match app-id=r#"^(MistralVibe|ai\.mistral\.lechat\.desktop)$"#
     open-floating true
     default-column-width { fixed 1200; }
     default-window-height { fixed 850; }
@@ -211,7 +212,7 @@ window-rule {
 // Scratchpad utilities (summoned/stashed by niri-scratch.sh): open floating and
 // centered so a summon lands as an overlay.
 window-rule {
-    match app-id=r#"^(Cliamp|com.anthropic.Claude|claude|MistralVibe|AIVibe|Yazi)$"#
+    match app-id=r#"^(Cliamp|com.anthropic.Claude|claude|MistralVibe|ai\.mistral\.lechat\.desktop|AIVibe|Yazi)$"#
     open-floating true
 }
 // Size the terminal-based ones (kitty would otherwise open near-fullscreen).

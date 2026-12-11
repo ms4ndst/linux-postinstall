@@ -14,7 +14,7 @@ ROWS=(
   "Mod+1..9|Switch to workspace 1-9"
   "Mod+shift+1..9|Move column to workspace 1-9"
   "Mod+a|AI window (Mistral Vibe CLI), summon/stash"
-  "Mod+shift+a|Mistral Vibe web app, summon/stash"
+  "Mod+shift+a|Mistral Vibe desktop app (web app until installed), summon/stash"
   "Mod+t|Linear (tasks/tracker web app), summon/stash"
   "Mod+c|Center the focused column"
   "Mod+shift+c|Toggle caffeine (inhibit screen-lock/sleep)"

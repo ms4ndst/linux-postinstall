@@ -720,7 +720,7 @@ An **OpenMandriva port** exists alongside it: [`openmandriva-sway-setup.sh`](ope
 
 **Session helpers:** NetworkManager/PipeWire/Bluetooth managed through waybar's own widgets (the tray applets are deliberately suppressed), `copyq` clipboard history, `udiskie` USB automount, `gammastep` night light, `pcmanfm` file manager, `gnome-calendar` (themed per active theme), the CUPS/HP printer stack, `fastfetch`, JetBrainsMono Nerd Font, and a Qogir cursor-theme set (all 6 real variants, extracted cursor-only).
 
-**Rice extras:** [CLIamp](https://www.cliamp.stream/) terminal music player (`Mod+m`, floating scratchpad), floating AI windows for the Mistral Vibe CLI (`Mod+a`), the Mistral Vibe web app (`Mod+shift+a`) and Claude Desktop (the Copilot/AI key, reported as `Mod+Shift+F23` on Wayland), an Omarchy-style **app menu** (`Mod+alt+space`) with one entry for every rice utility, an on-screen **keybinding cheat sheet** (`Mod+i`), a hand-rolled **caffeine** screen-blank inhibitor (`Mod+c` plus a waybar widget), **Do Not Disturb** (`Mod+n`), a **block-art screensaver** powered by `tte` (`Mod+Escape`, and automatically before an idle lock), floating volume/brightness OSD popups, a calendar-reminder daemon feeding dunst, and a floating kitty **software-update terminal** (the bar's update widget shows the pending count and opens it).
+**Rice extras:** [CLIamp](https://www.cliamp.stream/) terminal music player (`Mod+m`, floating scratchpad), floating AI windows for the Mistral Vibe CLI (`Mod+a`), the Mistral Vibe desktop app (`Mod+shift+a`) and Claude Desktop (the Copilot/AI key, reported as `Mod+Shift+F23` on Wayland), an Omarchy-style **app menu** (`Mod+alt+space`) with one entry for every rice utility, an on-screen **keybinding cheat sheet** (`Mod+i`), a hand-rolled **caffeine** screen-blank inhibitor (`Mod+c` plus a waybar widget), **Do Not Disturb** (`Mod+n`), a **block-art screensaver** powered by `tte` (`Mod+Escape`, and automatically before an idle lock), floating volume/brightness OSD popups, a calendar-reminder daemon feeding dunst, and a floating kitty **software-update terminal** (the bar's update widget shows the pending count and opens it).
 
 **Lock screen** (`Mod+l`, `~/.local/bin/lock.sh`): the screen is snapshotted with `grim`, blurred and darkened with ImageMagick, and a random short [fortune](https://en.wikipedia.org/wiki/Fortune_%28Unix%29) quote is baked in below the indicator - a fresh geek quote every lock (`fortune -s`, `fortune-mod`). On top of that background, swaylock-effects draws a **live clock** (`HH:MM:SS` + weekday/date, visible immediately via `--indicator-idle-visible`) and the Catppuccin Mocha ring states: green keypress dots, blue while verifying, maroon on a wrong password. The whole color scheme lives in `~/.config/swaylock/config` (32 keys, exactly how catppuccin/swaylock intends it to be used); if the swaylock-effects build is unavailable, lock.sh falls back to plain swaylock over the same backgrounds minus the live clock. `Mod+l`, the App Menu, the power menu and suspend all **lock immediately**. Only the idle timeout shows the block-art screensaver first (`lock.sh --idle`), and the lock follows as soon as it's dismissed or one minute later, whichever comes first. The screensaver is a normal window that compositor keybinds can get around, so it never stands in for the lock itself.
 
@@ -771,7 +771,7 @@ Keybinds are the i3 rice's set with sway realities applied — see [Sway Keybind
 | `Mod+1..9` | Switch to workspace 1–9 |
 | `Mod+shift+1..9` | Move window to workspace 1–9 |
 | `Mod+a` | Toggle the floating “AI window” — [Mistral Vibe CLI](https://docs.mistral.ai/getting-started/quickstarts/vibe-code/install-cli) (scratchpad show/hide) |
-| `Mod+shift+a` | Toggle the floating Mistral Vibe web app |
+| `Mod+shift+a` | Toggle the floating Mistral Vibe desktop app (the web app until it is installed) |
 | `Mod+b` | Split horizontal (for next window) |
 | `Mod+c` | Toggle caffeine (inhibit screen-lock/sleep) |
 | `Mod+shift+c` | Reload Sway |
@@ -951,7 +951,7 @@ Log in through the **niri** session at your display manager (or run `niri-sessio
 | `Mod+Shift+P` | Power menu |
 | `Mod+Shift+G` | Colorpicker · `Mod+Shift+V` clipboard (copyq) |
 | `Mod+M` / `Mod+Shift+M` | CLIamp music / CLIamp setup |
-| `Mod+A` / `Mod+Shift+A` | Vibe CLI / Mistral Vibe web app |
+| `Mod+A` / `Mod+Shift+A` | Vibe CLI / Mistral Vibe desktop app (web app until installed) |
 | `Mod+T` | Linear (tasks/tracker web app) |
 | `Mod+Shift+S` | NiriMod (settings) |
 | `Mod+Shift+E` | Exit niri |
@@ -1357,7 +1357,7 @@ Sorted alphabetically by key; where a key has more than one binding, the plain `
 | `Mod+shift+v` | Clipboard history (`copyq toggle`, opens as a floating window) |
 | `Mod+shift+w` | Wallpaper picker (`nitrogen`) |
 | `Mod+shift+XF86Assistant` | Toggle Claude Desktop show/hide (hardware AI-assistant key, if your keyboard has one) |
-| `Mod+shift+a` | Toggle the [Mistral Vibe](https://chat.mistral.ai) web app (formerly Le Chat) show/hide — Mistral has no Linux desktop app, so `mistral-vibe-toggle.sh` opens `chat.mistral.ai` in the first installed Chromium-family browser's app mode (Chrome, Chromium, Brave, Edge or Vivaldi) with its own profile in `~/.local/share/mistral-vibe-app` and window class `MistralVibe`, floated and scratchpad-toggled like Claude Desktop. Sign in once; the profile keeps the session. |
+| `Mod+shift+a` | Toggle [Mistral Vibe](https://mistral.ai/products/vibe) (formerly Le Chat) show/hide, floated and scratchpad-toggled like Claude Desktop. It opens Mistral's official **Vibe Desktop** app once it is installed (see **Install Vibe Desktop** in the app menu). Until then `mistral-vibe-toggle.sh` opens `chat.mistral.ai` in the first installed Chromium-family browser's app mode (Chrome, Chromium, Brave, Edge or Vivaldi), with its own profile in `~/.local/share/mistral-vibe-app` and window class `MistralVibe`. Sign in once; the app or the profile keeps the session. |
 | `XF86Audio{Play,Next,Prev}` | Media control via `playerctl` |
 | `XF86Audio{Raise,Lower,Mute}Volume` | Volume via `pactl`, with a dunst level popup |
 | `XF86MonBrightness{Up,Down}` | Brightness via `brightnessctl`, with a dunst level popup |
@@ -1455,6 +1455,7 @@ Items marked 🖥️ open in their own small floating kitty window because they 
 | **Set Window Transparency** | Set the opacity of all windows in percent (100 = opaque). Existing windows change immediately. | ✅ | ✅ | — |
 | **Set AI Window Folder** 🖥️ | Set the folder the Mistral Vibe CLI starts in the next time `Mod+A` opens a new AI window. The prompt is pre-filled and has tab completion. | ✅ | ✅ | ✅ |
 | **AI API Keys** | Store, test or remove your Anthropic and Mistral API keys (`ai-key-manager`). Keys are kept in the GNOME Keyring, never on disk or on the command line. Needs the post-install script's **AI Tools** category; without it the entry just says so. | ✅ | ✅ | ✅ |
+| **Install Vibe Desktop** | Install or update Mistral's official Vibe Desktop app (`vibe-desktop-install.sh`), which `Mod+Shift+A` then opens instead of the web app. Mistral's download link sits behind a browser check, so the script can't download it: get the **Linux (AppImage)** file from [mistral.ai/products/vibe](https://mistral.ai/products/vibe) in your browser, then run this entry. It installs the newest `vibe-*-linux.AppImage` in `~/Downloads` to `~/.local/share/vibe-desktop/`, with a `vibe-desktop` launcher and a menu entry, and registers the `lechat://` sign-in links. Without a download it opens that page for you. The installers run it too, so a copy already in `~/Downloads` is picked up during install. After that the app updates itself. Mistral publishes no checksum for the file, and it is x86_64 only. | ✅ | ✅ | ✅ |
 | **Toggle Caffeine** | Keep the screen awake. It stops the idle blank and lock, and blocks suspend, including on lid close. Toggle it again to turn it off. | ✅ | ✅ | ✅ |
 | **Toggle Do Not Disturb** | Pause or resume dunst notifications. | ✅ | ✅ | ✅ |
 | **Music Player** | Show or hide the floating CLIamp music player. Hiding it doesn't stop playback. | ✅ | ✅ | ✅ |

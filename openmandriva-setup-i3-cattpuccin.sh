@@ -1036,12 +1036,13 @@ for_window [class="^com\.anthropic\.Claude$"] floating enable, resize set 1200 8
 # Own line, not chained onto the rule above - same "a chained `mark`
 # silently never applies" gotcha as the AIVibe/Cliamp rules.
 for_window [class="^com\.anthropic\.Claude$"] mark claude-desktop-scratch
-# Mistral Vibe (ex Le Chat) web app - Mistral has no Linux desktop app, so
-# mistral-vibe-toggle.sh opens chat.mistral.ai in a Chromium-family
-# browser's app mode under its own window class, MistralVibe.
-for_window [class="^MistralVibe$"] floating enable, resize set 1200 850, move position center
+# Mistral Vibe (ex Le Chat): Mistral's official Vibe Desktop app (window
+# class ai.mistral.lechat.desktop), installed by vibe-desktop-install.sh.
+# Until it is installed, mistral-vibe-toggle.sh opens chat.mistral.ai in a
+# Chromium-family browser's app mode under its own window class, MistralVibe.
+for_window [class="^(MistralVibe|ai\.mistral\.lechat\.desktop)$"] floating enable, resize set 1200 850, move position center
 # Own line, same "a chained `mark` silently never applies" gotcha as above.
-for_window [class="^MistralVibe$"] mark mistral-vibe-scratch
+for_window [class="^(MistralVibe|ai\.mistral\.lechat\.desktop)$"] mark mistral-vibe-scratch
 for_window [class="^Screensaver$"] fullscreen enable
 
 # --- launch ---
@@ -1126,7 +1127,7 @@ bindsym XF86AudioPrev exec --no-startup-id playerctl previous
 # rather than binding XF86Assistant alone (which would require it to be
 # pressed with no modifiers held, which this hardware never actually does).
 bindsym $mod+shift+XF86Assistant exec --no-startup-id ~/.local/bin/claude-desktop-toggle.sh
-# Mistral Vibe web app, same show/hide toggle as Claude Desktop above
+# Mistral Vibe (desktop app, or the web app until it is installed), same show/hide toggle as Claude Desktop above
 bindsym $mod+shift+a exec --no-startup-id ~/.local/bin/mistral-vibe-toggle.sh
 
 # --- focus / movement ---
@@ -51915,7 +51916,7 @@ ROWS=(
   "Mod+1..9|Switch to workspace 1-9"
   "Mod+shift+1..9|Move window to workspace 1-9"
   "Mod+a|AI window (Mistral Vibe CLI), toggle show/hide"
-  "Mod+shift+a|Mistral Vibe web app, toggle show/hide"
+  "Mod+shift+a|Mistral Vibe desktop app (web app until installed), toggle show/hide"
   "Mod+b|Split horizontal (for next window)"
   "Mod+c|Toggle caffeine (inhibit screen-lock/sleep)"
   "Mod+shift+c|Reload i3"
@@ -52004,6 +52005,7 @@ LABELS=(
   $'  Preview Screensaver'
   $'  Set AI Window Folder'
   $'  AI API Keys'
+  $'󰚩  Install Vibe Desktop'
   $'  Toggle Caffeine'
   $'  Toggle Do Not Disturb'
   $'  Music Player'
@@ -52022,6 +52024,7 @@ COMMANDS=(
   "kitty --class Screensaver -e ~/.local/bin/screensaver.sh"
   "kitty --class AppMenuTask -e ~/.local/bin/set-ai-window-folder.sh"
   "if [ -x ~/.local/bin/ai-key-manager ]; then ~/.local/bin/ai-key-manager; elif command -v ai-key-manager >/dev/null 2>&1; then ai-key-manager; else notify-send 'AI API Keys' 'ai-key-manager is not installed - run the post-install script and pick the AI Tools category.'; fi"
+  "~/.local/bin/vibe-desktop-install.sh"
   "~/.local/bin/caffeine-toggle.sh"
   "~/.local/bin/dnd-toggle.sh"
   "~/.local/bin/cliamp-toggle.sh"
@@ -52205,14 +52208,15 @@ chmod +x "$BIN/claude-desktop-toggle.sh"
 log "Writing mistral-vibe-toggle.sh..."
 cat > "$BIN/mistral-vibe-toggle.sh" <<'EOF'
 #!/usr/bin/env bash
-# Toggles the Mistral Vibe web app (chat.mistral.ai - Le Chat was renamed
-# Vibe in 2026) via i3's scratchpad, same show/hide-without-killing
-# pattern as claude-desktop-toggle.sh. Mistral ships no Linux desktop app,
-# so it runs in a Chromium-family browser's --app mode (no tabs/toolbar).
-# --class only takes effect for a browser's first process, which is why it
-# gets its own profile dir: otherwise an already-running browser would
-# just open another normal window with the browser's class. Sign in once
-# in that profile; it's kept between launches.
+# Toggles Mistral Vibe (Le Chat was renamed Vibe in 2026) via i3's
+# scratchpad, same show/hide-without-killing pattern as
+# claude-desktop-toggle.sh. Prefers Mistral's official Vibe Desktop app,
+# installed by vibe-desktop-install.sh (App Menu -> Install Vibe Desktop).
+# Until then it runs chat.mistral.ai in a Chromium-family browser's --app
+# mode (no tabs/toolbar). --class only takes effect for a browser's first
+# process, which is why it gets its own profile dir. Sign in once in that
+# profile; it's kept between launches.
+
 mark=mistral-vibe-scratch
 url="https://chat.mistral.ai"
 profile="$HOME/.local/share/mistral-vibe-app"
@@ -52232,6 +52236,9 @@ walk(t)
 ")
 
 if [ -z "$current_ws" ]; then
+  if [ -x "$HOME/.local/bin/vibe-desktop" ] && [ -x "$HOME/.local/share/vibe-desktop/Vibe.AppImage" ]; then
+    exec "$HOME/.local/bin/vibe-desktop"
+  fi
   for b in google-chrome-stable google-chrome chromium chromium-browser brave-browser microsoft-edge-stable vivaldi-stable vivaldi; do
     if command -v "$b" >/dev/null 2>&1; then
       exec "$b" --user-data-dir="$profile" --class=MistralVibe \
@@ -52249,7 +52256,7 @@ if [ -z "$current_ws" ]; then
       fi
     done
   fi
-  notify-send "Mistral Vibe" "Needs a Chromium-based browser (Chrome, Chromium, Brave, Edge or Vivaldi) - install one from the post-install script's Browsers category."
+  notify-send "Mistral Vibe" "Install Vibe Desktop (App Menu -> Install Vibe Desktop), or a Chromium-based browser (Chrome, Chromium, Brave, Edge or Vivaldi) for the web app."
 elif [ "$current_ws" = "__i3_scratch" ]; then
   i3-msg "[con_mark=\"$mark\"] scratchpad show" >/dev/null
   i3-msg "[con_mark=\"$mark\"] resize set 1200 850, move position center" >/dev/null
@@ -52258,6 +52265,164 @@ else
 fi
 EOF
 chmod +x "$BIN/mistral-vibe-toggle.sh"
+
+log "Writing vibe-desktop-install.sh..."
+cat > "$BIN/vibe-desktop-install.sh" <<'VIBE_INSTALL_EOF'
+#!/usr/bin/env bash
+# Install (or update) Mistral's official Vibe Desktop app for Linux from an
+# AppImage the user downloaded. Mod+Shift+A opens it once it's installed and
+# falls back to the chat.mistral.ai web app until then.
+#
+# Why no automatic download: mistral.ai/products/vibe's download links and the
+# app's own update feed sit behind a Cloudflare browser check, so curl gets a
+# 403. Download the AppImage in a browser, then run this (App Menu -> Install
+# Vibe Desktop). It picks the newest vibe-*-linux.AppImage in ~/Downloads, or
+# the file given with --from. Mistral publishes no checksum for it.
+#
+# Installs, all per user (no root):
+#   ~/.local/share/vibe-desktop/Vibe.AppImage   the app; writable, so its
+#                                               built-in updater can replace it
+#   ~/.local/bin/vibe-desktop                   launcher
+#   ~/.local/share/applications/ai.mistral.lechat.desktop.desktop
+#     named after the app's window class/app-id (ai.mistral.lechat.desktop),
+#     and the handler for the lechat:// sign-in links
+#
+# Usage: vibe-desktop-install.sh [--from FILE] [--force] [--quiet]
+#   --quiet  installer mode: no notifications, no browser, just log lines
+#   --force  reinstall even if the same version is already installed
+set -u
+PAGE="https://mistral.ai/products/vibe"
+DIR="$HOME/.local/share/vibe-desktop"
+APP="$DIR/Vibe.AppImage"
+LAUNCHER="$HOME/.local/bin/vibe-desktop"
+DESKTOP_ID="ai.mistral.lechat.desktop.desktop"
+DESKTOP="$HOME/.local/share/applications/$DESKTOP_ID"
+
+src="" force=0 quiet=0
+while [ $# -gt 0 ]; do
+  case $1 in
+    --from) src=${2:-}; shift ;;
+    --force) force=1 ;;
+    --quiet) quiet=1 ;;
+    *) echo "usage: vibe-desktop-install.sh [--from FILE] [--force] [--quiet]" >&2; exit 64 ;;
+  esac
+  shift
+done
+
+say() {  # <message>: log line always, desktop notification unless --quiet
+  echo "vibe-desktop: $1"
+  [ "$quiet" = 1 ] || notify-send "Vibe Desktop" "$1" 2>/dev/null || true
+}
+
+if [ -z "$src" ]; then
+  # The XDG download dir (xdg-user-dir falls back to $HOME when none is set,
+  # hence ~/Downloads as well). Newest match by mtime; Mistral's file name is
+  # vibe-<version>-x86_64-linux.AppImage.
+  dirs=("$HOME/Downloads")
+  dl="$(xdg-user-dir DOWNLOAD 2>/dev/null)"
+  [ -n "$dl" ] && [ "$dl" != "$HOME" ] && [ "$dl" != "$HOME/Downloads" ] && [ -d "$dl" ] && dirs+=("$dl")
+  src="$(find "${dirs[@]}" -maxdepth 1 -type f -iname 'vibe-*-linux.appimage' -printf '%T@\t%p\n' 2>/dev/null \
+    | sort -rn | head -1 | cut -f2-)"
+fi
+
+if [ -z "$src" ] || [ ! -f "$src" ]; then
+  if [ -x "$APP" ]; then
+    say "Vibe Desktop is installed and updates itself. To reinstall, put a newer vibe-*-linux.AppImage from $PAGE in ~/Downloads and run this again."
+    exit 0
+  fi
+  if [ "$quiet" = 1 ]; then
+    say "not installed: download the Linux AppImage from $PAGE, then run App Menu -> Install Vibe Desktop (Mod+Shift+A uses the web app until then)."
+  else
+    say "Download the Linux (AppImage) file on the page that just opened, then run Install Vibe Desktop again."
+    xdg-open "$PAGE" >/dev/null 2>&1 &
+  fi
+  exit 2
+fi
+
+# A type 2 AppImage is an ELF file with "AI" 0x02 at byte 8.
+magic="$(head -c 11 "$src" 2>/dev/null | od -An -tx1 | tr -d ' \n')"
+case $magic in
+  7f454c46*414902) ;;
+  *) say "$src is not an AppImage - download the Linux (AppImage) file from $PAGE."; exit 1 ;;
+esac
+[ "$(uname -m)" = x86_64 ] || { say "Vibe Desktop for Linux is x86_64 only (this machine is $(uname -m))."; exit 1; }
+
+ver="$(basename "$src" | sed -nE 's/^[Vv]ibe-([0-9][0-9A-Za-z.+-]*)-x86_64-linux\.[Aa]pp[Ii]mage$/\1/p')"
+have="$(cat "$DIR/version" 2>/dev/null)"
+if [ -x "$APP" ] && [ "$force" = 0 ] && [ -n "$ver" ] && [ -n "$have" ] \
+   && [ "$(printf '%s\n%s\n' "$ver" "$have" | sort -V | tail -1)" = "$have" ]; then
+  say "Vibe Desktop $have is already installed (the app updates itself; $(basename "$src") is not newer)."
+  exit 0
+fi
+
+mkdir -p "$DIR" "$HOME/.local/bin" "$HOME/.local/share/applications"
+tmp="$DIR/.Vibe.AppImage.new"
+if ! install -m755 "$src" "$tmp" || ! mv -f "$tmp" "$APP"; then
+  rm -f "$tmp"; say "could not copy $src to $APP."; exit 1
+fi
+printf '%s\n' "${ver:-unknown}" > "$DIR/version"
+
+# Icon: let the AppImage runtime unpack just the icon (this runs only the
+# runtime, not the app). The top-level le-chat-desktop.png is a symlink to
+# this file. Falls back to a generic icon name.
+icon="le-chat-desktop"
+ipath="usr/share/icons/hicolor/512x512/apps/le-chat-desktop.png"
+x="$(mktemp -d)"
+if ( cd "$x" && "$APP" --appimage-extract "$ipath" >/dev/null 2>&1 ) \
+   && [ -s "$x/squashfs-root/$ipath" ]; then
+  install -m644 "$x/squashfs-root/$ipath" "$DIR/vibe.png" && icon="$DIR/vibe.png"
+elif [ -s "$DIR/vibe.png" ]; then
+  icon="$DIR/vibe.png"
+fi
+rm -rf "$x"
+
+cat > "$LAUNCHER" <<'EOF'
+#!/usr/bin/env bash
+# Mistral Vibe Desktop (installed by vibe-desktop-install.sh).
+app="$HOME/.local/share/vibe-desktop/Vibe.AppImage"
+if [ ! -x "$app" ]; then
+  notify-send "Vibe Desktop" "Not installed - run App Menu -> Install Vibe Desktop." 2>/dev/null
+  exit 1
+fi
+# The AppImage mounts itself with FUSE (fusermount/fusermount3). Without it,
+# have the runtime unpack to a temp dir and run from there instead.
+if ! command -v fusermount3 >/dev/null 2>&1 && ! command -v fusermount >/dev/null 2>&1; then
+  export APPIMAGE_EXTRACT_AND_RUN=1
+fi
+exec "$app" "$@"
+EOF
+chmod 755 "$LAUNCHER"
+
+cat > "$DESKTOP" <<EOF
+[Desktop Entry]
+Name=Vibe
+GenericName=Mistral AI assistant
+Comment=Mistral Vibe Desktop - chat and coding agent
+Exec=$LAUNCHER %U
+Icon=$icon
+Terminal=false
+Type=Application
+Categories=Utility;Development;
+Keywords=mistral;vibe;lechat;ai;chat;
+StartupWMClass=ai.mistral.lechat.desktop
+MimeType=x-scheme-handler/lechat;
+EOF
+# The browser sign-in hands back a lechat:// link; route it to the app.
+# (xdg-mime writes ~/.config/mimeapps.list and fails if the dir is missing.)
+mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}"
+update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
+xdg-mime default "$DESKTOP_ID" x-scheme-handler/lechat >/dev/null 2>&1 || true
+
+say "Vibe Desktop ${ver:-} installed - open it with Mod+Shift+A. You can delete $(basename "$src") from Downloads."
+VIBE_INSTALL_EOF
+chmod +x "$BIN/vibe-desktop-install.sh"
+# Mistral Vibe Desktop (Mod+shift+a) - Mistral's official AppImage. Its download
+# link and update feed are behind a Cloudflare browser check, so this can only
+# install a copy the user already downloaded (newest vibe-*-linux.AppImage in
+# ~/Downloads). Without one, Mod+shift+a opens the chat.mistral.ai web app and
+# App Menu -> Install Vibe Desktop opens the download page. Once installed the
+# app updates itself.
+"$BIN/vibe-desktop-install.sh" --quiet || true
 
 # ----------------------------------------------------------------------------
 # 12. Wallpaper fallback (solid Catppuccin base color) if none exists

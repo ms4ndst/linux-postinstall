@@ -26,7 +26,7 @@ APPID_RE="${1:-}"; shift || true
 # the same desktop instead of scattering one-per-workspace. Keep this in sync
 # with the *-toggle.sh callers (cliamp, ai-window, mistral-vibe, claude-desktop,
 # yazi, linear).
-SCRATCH_FAMILY='^(Cliamp|AIVibe|MistralVibe|com\.anthropic\.Claude|claude|Yazi|crx_bgdbmehlmdmddlgneophbcddadgknlpm|vivaldi-bgdbmehlmdmddlgneophbcddadgknlpm-Default)$'
+SCRATCH_FAMILY='^(Cliamp|AIVibe|MistralVibe|ai\.mistral\.lechat\.desktop|com\.anthropic\.Claude|claude|Yazi|crx_bgdbmehlmdmddlgneophbcddadgknlpm|vivaldi-bgdbmehlmdmddlgneophbcddadgknlpm-Default)$'
 
 # Debounce. A flaky AI/Copilot key (and some keyboards) emits a single press as
 # two events a few ms apart; unguarded, the second invocation races the first

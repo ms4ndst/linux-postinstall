@@ -40,6 +40,7 @@ BIN_SCRIPTS = (
     # scratchpad + app toggles
     "niri-scratch.sh", "cliamp-toggle.sh", "cliamp-setup.sh",
     "ai-window-toggle.sh", "claude-desktop-toggle.sh", "mistral-vibe-toggle.sh",
+    "vibe-desktop-install.sh",
     "linear-toggle.sh",
     # toggles / widgets backends
     "caffeine-toggle.sh", "caffeine-state.sh", "dnd-toggle.sh", "dnd-indicator.sh",

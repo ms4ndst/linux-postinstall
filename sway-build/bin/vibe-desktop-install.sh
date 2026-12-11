@@ -1,0 +1,1 @@
+../../niri-build/bin/vibe-desktop-install.sh

@@ -22,6 +22,7 @@ LABELS=(
   $'  Set Window Transparency'
   $'  Set AI Window Folder'
   $'  AI API Keys'
+  $'󰚩  Install Vibe Desktop'
   $'  Toggle Caffeine'
   $'  Toggle Do Not Disturb'
   $'  Music Player'
@@ -51,6 +52,7 @@ COMMANDS=(
   "~/.local/bin/set-window-opacity.sh"
   "kitty --class AppMenuTask -e ~/.local/bin/set-ai-window-folder.sh"
   "if [ -x ~/.local/bin/ai-key-manager ]; then ~/.local/bin/ai-key-manager; elif command -v ai-key-manager >/dev/null 2>&1; then ai-key-manager; else notify-send 'AI API Keys' 'ai-key-manager is not installed - run the post-install script and pick the AI Tools category.'; fi"
+  "~/.local/bin/vibe-desktop-install.sh"
   "~/.local/bin/caffeine-toggle.sh"
   "~/.local/bin/dnd-toggle.sh"
   "~/.local/bin/cliamp-toggle.sh"

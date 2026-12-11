@@ -50,6 +50,7 @@ BIN_SCRIPTS = (
     "waybar-launch.sh",
     "waybar-theme.sh",
     "weather-float.sh",
+    "vibe-desktop-install.sh",  # symlink to the niri-build/bin copy (WM-neutral)
 )
 SHIMS = ("wttrbar", "hancore-battery-status", "hancore-update-check",
          "vscode-theme-sync")
