@@ -8,7 +8,7 @@
 # file copy. One pick retints the whole desktop.
 #
 # Usage:
-#   waybar-theme.sh          # prompts via rofi
+#   waybar-theme.sh          # prompts: preview picker, else rofi
 #   waybar-theme.sh <name>   # applies themes/<name> directly, no prompt
 set -euo pipefail
 
@@ -52,6 +52,21 @@ ACTIVE=""
 [ -f "$CURRENT_THEME_FILE" ] && ACTIVE="$(cat "$CURRENT_THEME_FILE")"
 
 CHOSEN="${1:-}"
+# Preferred picker: a GTK window with a picture of every bar
+# (waybar-theme-picker.py; pictures in ~/.local/share/waybar-theme-previews,
+# downloaded by the installer). Exit 1 = cancelled; anything else (no GTK 4,
+# no pictures) falls through to the plain rofi list below.
+PREVIEWS="$HOME/.local/share/waybar-theme-previews"
+if [ -z "$CHOSEN" ] && [ -x "$HOME/.local/bin/waybar-theme-picker.py" ] \
+   && compgen -G "$PREVIEWS/*.png" >/dev/null; then
+  # (set -e: capture the status instead of letting a non-zero one end the script)
+  PICKED="$("$HOME/.local/bin/waybar-theme-picker.py" --themes "$WAYBAR_THEMES_DIR" \
+    --previews "$PREVIEWS" --active "$ACTIVE")" && rc=0 || rc=$?
+  case $rc in
+    0) CHOSEN="$PICKED" ;;
+    1) exit 0 ;;
+  esac
+fi
 if [ -z "$CHOSEN" ]; then
   DISPLAY_LINES=()
   for n in "${NAMES[@]}"; do

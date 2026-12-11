@@ -746,7 +746,7 @@ All 89 HANCORE themes are adapted at install time by [`sway-build/hancore-theme-
 - **Cursor Theme** and **Icon Theme** app-menu entries switch the Qogir cursor variants and the installed icon themes live — no logout
 - Chromium-portal apps (e.g. Microsoft Edge) follow the theme through the xdg-desktop-portal GTK backend, which the switcher restarts on every pick; libadwaita apps get GNOME's closest preset accent color (see Known Limitations)
 
-Switching is `~/.local/bin/waybar-theme.sh [name]` (rofi picker via the app menu's **Desktop Theme** entry); `~/.local/bin/app-theme-sync.sh` then retints the terminal apps, VS Code and the GNOME accent in one pass.
+Switching is `~/.local/bin/waybar-theme.sh [name]` (the app menu's **Desktop Theme** entry opens a picker with a preview of every bar); `~/.local/bin/app-theme-sync.sh` then retints the terminal apps, VS Code and the GNOME accent in one pass.
 
 ---
 
@@ -1443,6 +1443,12 @@ The niri and Sway rices open these as small floating windows over whatever you'r
   </tr>
 </table>
 
+**Desktop Theme picker** (App Menu → Desktop Theme, niri and Sway): every theme is listed with a picture of its bar, so you can see what you're choosing. Type to filter, use the arrow keys, and press Enter to apply or Esc to cancel. The list opens on the current theme.
+
+<img src="screenshots/theme-picker.png" alt="Desktop Theme picker: a list of theme names, each with a preview of its waybar, the current theme highlighted" width="760">
+
+The previews are pictures rendered in advance with demo data, not live bars: the weather, update count and Wi-Fi name in them are made up. The installers download them from this repo into `~/.local/share/waybar-theme-previews/`. To re-render them after the themes change, run `python3 -I niri-build/render-waybar-previews.py`. It draws each bar in a private headless sway, with stub data for every module that could show something from your machine. The picker needs GTK 4 and PyGObject. Without them, or without the previews, the entry falls back to the plain rofi list.
+
 <details>
 <summary>Keybinding cheat sheet (<code>Mod+i</code>, all three rices)</summary>
 
@@ -1473,7 +1479,7 @@ Items marked 🖥️ open in their own small floating kitty window because they 
 
 | Menu item | What it does | niri | Sway | i3 |
 | --- | --- | :-: | :-: | :-: |
-| **Desktop Theme** | Pick a theme. It retints the whole desktop in one go: bar, rofi, kitty, dunst, starship, GTK, Neovim, VS Code and the window borders or focus ring. niri and Sway use the HANCORE waybar themes (`waybar-theme.sh`). i3 uses the polybar themes (`polybar-theme.sh`). | ✅ | ✅ | ✅ |
+| **Desktop Theme** | Pick a theme. It retints the whole desktop in one go: bar, rofi, kitty, dunst, starship, GTK, Neovim, VS Code and the window borders or focus ring. niri and Sway use the HANCORE waybar themes (`waybar-theme.sh`), picked in a window that shows a preview of every bar (see below). i3 uses the polybar themes (`polybar-theme.sh`). | ✅ | ✅ | ✅ |
 | **Cursor Theme** | Switch between the installed Qogir cursor variants. The change applies live. | ✅ | ✅ | ✅ |
 | **Icon Theme** | Pick an installed icon theme. It is written to every place GTK 2/3/4 apps read it from (`settings.ini`, `~/.gtkrc-2.0`, gsettings). | ✅ | ✅ | — |
 | **Match GDM Login to Theme** 🖥️ | Restyle the GDM login screen to match the active rice palette and wallpaper (`gdm-theme-sync.sh`). It keeps a pristine snapshot and can be undone with `--revert`. Needs `sudo`. | ✅ | — | — |

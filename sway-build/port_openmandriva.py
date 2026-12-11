@@ -636,6 +636,14 @@ fi''')
         "# 2. Nerd Font (JetBrainsMono) — OpenMandriva ships the patched font\n"
         "#    (fonts-ttf-nerd-jetbrains-mono), so this section usually skips itself")
 
+    # ---- Desktop Theme picker deps: OpenMandriva package names ------------
+    sub('''  # --- picker deps (Fedora) ---
+  sudo dnf install -y python3-gobject gtk4 >/dev/null 2>&1 || true
+  # --- end picker deps ---''',
+        '''  # --- picker deps (OpenMandriva) ---
+  sudo dnf install -y --setopt=strict=0 python-gobject3 gtk4.0 lib64gtk-gir4.0 >/dev/null 2>&1 || true
+  # --- end picker deps ---''', why="theme picker deps")
+
     # ---- Strata runtime deps: OpenMandriva package names ------------------
     sub('''  sudo dnf install -y --skip-unavailable \\
     gtk4 gtksourceview5 poppler-glib bubblewrap gvfs \\

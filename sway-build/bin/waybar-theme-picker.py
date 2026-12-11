@@ -1,0 +1,1 @@
+../../niri-build/bin/waybar-theme-picker.py
