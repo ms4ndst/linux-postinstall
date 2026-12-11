@@ -43,6 +43,7 @@ BIN_SCRIPTS = (
     "kbd-backlight-flash.sh",
     "power-profile.sh",
     "speedtest.py",
+    "waybar-clock.py",  # symlink to the niri-build/bin copy
     "waybar-theme-picker.py",  # symlink to the niri-build/bin copy
     "set-window-opacity.sh",
     "swaybg-restore.sh",

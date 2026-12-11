@@ -50,7 +50,7 @@ BIN_SCRIPTS = (
     # screensaver / power / theme switchers / menus
     "screensaver.sh", "set-boot-splash-text.sh", "set-screensaver-text.sh", "set-screensaver-timeout.sh",
     "set-kbd-backlight-timeout.sh", "kbd-backlight-fx.sh", "kbd-backlight-flash.sh",
-    "power-profile.sh", "speedtest.py", "waybar-theme-picker.py",
+    "power-profile.sh", "speedtest.py", "waybar-theme-picker.py", "waybar-clock.py",
     "set-window-opacity.sh", "set-ai-window-folder.sh",
     "icon-theme.sh", "cursor-theme.sh", "powermenu.sh", "app-menu.sh",
     "gdm-theme-sync.sh",
