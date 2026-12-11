@@ -93,6 +93,7 @@ There are also standalone i3+Catppuccin rice scripts — the predecessors of the
   - [🖥️ Multi-Monitor Setup](#️-multi-monitor-setup)
   - [🛟 Rollback Safety Net](#-rollback-safety-net)
   - [⚠️ i3 Script Known Limitations & Caveats](#️-i3-script-known-limitations--caveats)
+- [🪟 Rice popup windows](#-rice-popup-windows)
 - [🧭 Rice App Menu (Mod+Alt+Space)](#-rice-app-menu-modaltspace)
 - [📜 License](#-license)
 - [🙏 Acknowledgments](#-acknowledgments)
@@ -1416,6 +1417,38 @@ This is best-effort and never blocks the rest of the script — if snapper isn't
 - **HP plugin install is best-effort and only runs if a device is detected.** The script checks CUPS's discovered devices and the USB vendor ID `03f0` (Hewlett-Packard) before touching anything; if neither turns up, it logs a message and skips entirely rather than forcing an interactive EULA/download on everyone. If your HP printer only shows up *after* the script runs (plugged in later, or discovered once CUPS/avahi have had a moment to probe the network), just run `hp-plugin -i` yourself afterward — it's the exact same command, and it's a no-op if the plugin's already installed (checked via `/var/lib/hp/hplip.state`).
 - **`Mod+shift+XF86Assistant` is tuned to one specific laptop's hardware AI-assistant key**, not a standard binding — confirmed via `xev` that this key fires `Super_L`+`Shift_L`+`XF86Assistant` together as one burst rather than a bare `XF86Assistant`, so the modifiers in the bindsym have to match that exactly. A keyboard without a dedicated assistant key just never triggers it; one that has one but wires it differently needs its own `xev` capture and an edited bindsym to match.
 - Every config file this script manages is **overwritten on re-run** with no automatic backup — if you've hand-edited any of them, copy them aside first.
+
+---
+
+# 🪟 Rice popup windows
+
+The niri and Sway rices open these as small floating windows over whatever you're doing. Each one takes its colours from the active desktop theme. The screenshots use demo data: the weather is for Lisbon and the speed-test numbers are made up.
+
+<table>
+  <tr>
+    <th>Weather (click the bar's weather widget)</th>
+    <th>Internet speed test (App Menu)</th>
+  </tr>
+  <tr>
+    <td valign="top"><img src="screenshots/popup-weather.png" alt="Weather popup: current conditions, feels-like, wind, precipitation and a four-day forecast" width="420"></td>
+    <td valign="top"><img src="screenshots/popup-speedtest.png" alt="Internet speed test popup: download speed, a speed bar, and ping, download and upload cards" width="420"></td>
+  </tr>
+  <tr>
+    <th>Power menu (<code>Mod+shift+p</code>, also on i3)</th>
+    <th>Power profile (bar widget or App Menu)</th>
+  </tr>
+  <tr>
+    <td valign="top"><img src="screenshots/popup-powermenu.png" alt="Power menu: lock, suspend, log out, reboot and power off" width="420"></td>
+    <td valign="top"><img src="screenshots/popup-power-profile.png" alt="Power profile picker: Performance, Balanced and Power Saver" width="420"></td>
+  </tr>
+</table>
+
+<details>
+<summary>Keybinding cheat sheet (<code>Mod+i</code>, all three rices)</summary>
+
+<img src="screenshots/popup-keybindings.png" alt="Keybinding cheat sheet for the niri rice" width="560">
+
+</details>
 
 ---
 
