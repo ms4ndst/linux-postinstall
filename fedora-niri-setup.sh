@@ -7633,6 +7633,18 @@ def adapt_config(cfg, name):
         cfg["margin-left"] = 0
         cfg["margin-right"] = 0
 
+    # 3f2f. v2.5d (user request): v2.5c at the top of the screen instead of
+    #       the bottom, plus a "|" divider between the caffeine indicator and
+    #       the tray - the same custom/separator v2.5c already uses between
+    #       cpu and the weather.
+    if name == "v2.5d":
+        cfg["position"] = "top"
+        for _lk in LAYOUT_KEYS:
+            _arr = cfg.get(_lk)
+            if isinstance(_arr, list) and "custom/caffeine" in _arr:
+                _arr.insert(_arr.index("custom/caffeine") + 1, "custom/separator")
+                break
+
     # 3f3. Vertical bars (position left/right): most widgets are icons or
     #      \n-stacked, but the mpris now-playing text ("<icon> artist - title")
     #      is horizontal and blows out the narrow bar's width / clips. Rotate it
@@ -8350,6 +8362,7 @@ THEME_CSS_PATCHES["v2.1-4"] = THEME_CSS_PATCHES["v2.1-2"].replace(
 # THEME_CSS_SUBS / THEME_CSS_PATCHES can key on the new name.
 DERIVED_THEMES = {
     "v2.1-4": "v2.1-2",
+    "v2.5d": "v2.5c",
 }
 
 
