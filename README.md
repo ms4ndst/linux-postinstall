@@ -732,7 +732,7 @@ An **OpenMandriva port** exists alongside it: [`openmandriva-sway-setup.sh`](ope
 >
 > So **don't** run `dnf remove gnome-*` or `dnf group remove`. To slim GNOME down safely, answer **yes** to the installer's optional *"remove optional GNOME apps"* prompt instead — it removes only the safe, unused apps (Software, Maps, Weather, Tour, Tweaks, …) and keeps the login stack, keyring and the calendar backend. A calculator is covered by **qalculate-gtk** (installed in its place).
 
-> **Optional: Hayabune.** The installer also asks whether to install [Hayabune](https://github.com/ms4ndst/hayabune), a keyboard-first Gmail + Google Calendar client in this rice's look. It's cloned to `~/.local/share/hayabune` (re-running the installer updates it), signs in through GNOME Online Accounts (no API keys), and `app-theme-sync.sh` keeps it in the active desktop theme.
+> **Optional: Hayabune.** The installer also asks whether to install [Hayabune](https://github.com/ms4ndst/hayabune), a keyboard-first Gmail + Google Calendar client in this rice's look. It's cloned to `~/.local/share/hayabune` (re-running the installer updates it), signs in through GNOME Online Accounts (no API keys), and `app-theme-sync.sh` keeps it in the active desktop theme. Every bar theme has a Hayabune module next to the clock: unread mail and the next meeting (a 便 pill in the Tokyo themes); click it to open Hayabune. Without Hayabune the module stays hidden.
 
 ---
 
@@ -909,7 +909,7 @@ niri isn't in Fedora's repositories, so the script enables the upstream author's
 >
 > So **don't** run `dnf remove gnome-*` or `dnf group remove`. To slim GNOME down safely, answer **yes** to the installer's optional *"remove optional GNOME apps"* prompt instead — it removes only the safe, unused apps (Software, Maps, Weather, Tour, Tweaks, …) and keeps the login stack, keyring and the calendar backend. A calculator is covered by **qalculate-gtk** (installed in its place).
 
-> **Optional: Hayabune.** The installer also asks whether to install [Hayabune](https://github.com/ms4ndst/hayabune), a keyboard-first Gmail + Google Calendar client in this rice's look. It's cloned to `~/.local/share/hayabune` (re-running the installer updates it), signs in through GNOME Online Accounts (no API keys), and `app-theme-sync.sh` keeps it in the active desktop theme.
+> **Optional: Hayabune.** The installer also asks whether to install [Hayabune](https://github.com/ms4ndst/hayabune), a keyboard-first Gmail + Google Calendar client in this rice's look. It's cloned to `~/.local/share/hayabune` (re-running the installer updates it), signs in through GNOME Online Accounts (no API keys), and `app-theme-sync.sh` keeps it in the active desktop theme. Every bar theme has a Hayabune module next to the clock: unread mail and the next meeting (a 便 pill in the Tokyo themes); click it to open Hayabune. Without Hayabune the module stays hidden.
 
 ### ⚙️ NiriMod & Settings
 

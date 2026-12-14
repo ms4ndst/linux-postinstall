@@ -519,6 +519,41 @@ def adapt_config(cfg, name):
     #     and complete (see japanify_workspaces).
     japanify_workspaces(cfg)
 
+    # 3b-iv. Hayabune (the rice's optional Gmail + Calendar app): unread
+    #     count and the next meeting, right before the clock. Backed by
+    #     ~/.local/bin/hayabune-waybar, which prints nothing - so waybar hides
+    #     the module - unless Hayabune is installed and has run. Hayabune
+    #     pokes waybar with SIGRTMIN+12 whenever the numbers change (9 is
+    #     custom/update's, 10/11 are taken too). Vertical bars get the
+    #     stacked text (glyph over count) so the bar keeps its width.
+    _vertical = cfg.get("position") in ("left", "right")
+    cfg["custom/hayabune"] = {
+        "exec": "~/.local/bin/hayabune-waybar%s 2>/dev/null" % (" --vertical" if _vertical else ""),
+        "return-type": "json",
+        "interval": 60,
+        "signal": 12,
+        "tooltip": True,
+        "on-click": "hayabune",
+    }
+    _placed = False
+    _lists = [cfg[lk] for lk in LAYOUT_KEYS if isinstance(cfg.get(lk), list)]
+    _lists += [b["modules"] for b in cfg.values()
+               if isinstance(b, dict) and isinstance(b.get("modules"), list)]
+    for _arr in _lists:
+        for _ck in ("clock", "custom/clock"):
+            if _ck in _arr:
+                _arr.insert(_arr.index(_ck), "custom/hayabune")
+                _placed = True
+                break
+        if _placed:
+            break
+    if not _placed:
+        _right = cfg.get("modules-right")
+        if not isinstance(_right, list):
+            _right = []
+            cfg["modules-right"] = _right
+        _right.insert(0, "custom/hayabune")
+
     # 3b. custom/update: restore the old rice's update widget exactly -
     #     a visible pending-update COUNT (polybar-updates.sh style, incl.
     #     0) and a click that opens software-update.sh in a floating
@@ -1380,6 +1415,22 @@ window#waybar #disk.warning,
 window#waybar #disk.critical {
   color: @WARNING@;
 }
+/* Hayabune (custom/hayabune): unread mail bold, a meeting within 15 minutes
+   or running now in the warning colour, dimmed while Hayabune is closed (the
+   numbers are then from when it last ran). */
+window#waybar #custom-hayabune {
+  padding: 0 6px;
+}
+window#waybar #custom-hayabune.unread {
+  font-weight: bold;
+}
+window#waybar #custom-hayabune.soon,
+window#waybar #custom-hayabune.now {
+  color: @WARNING@;
+}
+window#waybar #custom-hayabune.stale {
+  opacity: 0.55;
+}
 """
 
 
@@ -1951,6 +2002,7 @@ TOKYO_THEMES = {
         # each stat its own arcade color, dark text on top
         "extra_css": """
 #custom-weather { background: #ffd800; color: #14112b; }
+#custom-hayabune { background: #ff6ad5; color: #14112b; }
 #custom-claude-context { background: #5fe3ff; color: #14112b; }
 #cpu { background: #7ee081; color: #14112b; }
 #memory { background: #6cc8ff; color: #14112b; }
@@ -1964,7 +2016,7 @@ TOKYO_THEMES = {
     },
 }
 
-TOKYO_STATS = ["custom/weather", "custom/claude-context", "cpu", "memory", "pulseaudio", "network",
+TOKYO_STATS = ["custom/weather", "custom/hayabune", "custom/claude-context", "cpu", "memory", "pulseaudio", "network",
                "battery", "bluetooth", "custom/power-profile",
                "custom/notification-silencing-indicator", "custom/caffeine",
                "custom/update"]
@@ -2070,6 +2122,7 @@ TOKYO_CSS_CAPSULES = """
   color: @@R_FG@@;
 }
 #custom-weather,
+#custom-hayabune,
 #custom-claude-context,
 #cpu,
 #memory,
@@ -2102,6 +2155,7 @@ TOKYO_CSS_PILLS = """
 #mpris,
 #clock,
 #custom-weather,
+#custom-hayabune,
 #custom-claude-context,
 #cpu,
 #memory,
@@ -2230,6 +2284,10 @@ def tokyo_config(cfg, name):
         "format": k("残") + " {}",
         "tooltip": True,
     }
+    # Hayabune: 便 (mail) pill, plain text - the kanji is the label
+    hb = cfg.setdefault("custom/hayabune", {})
+    hb["exec"] = "~/.local/bin/hayabune-waybar --plain 2>/dev/null"
+    hb["format"] = k("便") + " {}"
     for wk in ("sway/workspaces", "niri/workspaces"):
         if isinstance(cfg.get(wk), dict):
             cfg[wk]["persistent-workspaces"] = {"*": 5}
@@ -2261,6 +2319,14 @@ for _tn, _t in TOKYO_THEMES.items():
     CUSTOM_PALETTES[_tn] = _t["palette"]
     THEME_CSS_PATCHES[_tn] = TOKYO_CSS_TAIL.replace(
         "@@CAF_PAD@@", "8px" if _t["layout"] == "capsules" else "11px")
+    # The universal "meeting soon" colour (yellow) is unreadable on the light
+    # pills: keep the pill's own text colour there; the minutes say enough.
+    _hb_fg = re.search(r"#custom-hayabune \{[^}]*color: ([^;]+);", _t.get("extra_css", ""))
+    _hb_fg = _hb_fg.group(1) if _hb_fg else _t["css"].get("R_FG", _t["css"].get("PILL_FG"))
+    if _hb_fg:
+        THEME_CSS_PATCHES[_tn] += (
+            "window#waybar #custom-hayabune.soon,\n"
+            "window#waybar #custom-hayabune.now {\n  color: %s;\n}\n" % _hb_fg)
 
 
 def process_theme(src_dir, name, category="HANCORE"):
