@@ -68,15 +68,49 @@ if [ -z "$CHOSEN" ] && [ -x "$HOME/.local/bin/waybar-theme-picker.py" ] \
   esac
 fi
 if [ -z "$CHOSEN" ]; then
+  # Two steps, like the preview picker: "Desktop Themes \ <category>", then a
+  # theme in it. A theme's category is the first line of themes/<name>/category
+  # (written by the installer); no file means HANCORE. Custom is always offered.
+  declare -A CAT_OF=()
+  CATS=(HANCORE Custom)
+  for n in "${NAMES[@]}"; do
+    c="HANCORE"
+    if [ -f "$WAYBAR_THEMES_DIR/$n/category" ]; then
+      read -r c < "$WAYBAR_THEMES_DIR/$n/category" || true
+      case "${c,,}" in hancore|"") c="HANCORE" ;; custom) c="Custom" ;; esac
+    fi
+    CAT_OF[$n]="$c"
+    [[ " ${CATS[*]} " == *" $c "* ]] || CATS+=("$c")
+  done
+  CAT_LINES=()
+  for c in "${CATS[@]}"; do
+    cnt=0
+    for n in "${NAMES[@]}"; do [ "${CAT_OF[$n]}" = "$c" ] && cnt=$((cnt + 1)); done
+    if [ -n "$ACTIVE" ] && [ "${CAT_OF[$ACTIVE]:-}" = "$c" ]; then
+      CAT_LINES+=("$MARK$c  ($cnt)")
+    else
+      CAT_LINES+=("  $c  ($cnt)")
+    fi
+  done
+  CAT="$(printf '%s\n' "${CAT_LINES[@]}" | rofi -dmenu -i -p "Desktop Themes" -theme "$ROFI_CURRENT")" || exit 0
+  CAT="${CAT#"$MARK"}"
+  CAT="${CAT#  }"
+  CAT="${CAT%  (*}"
+  [ -z "$CAT" ] && exit 0
   DISPLAY_LINES=()
   for n in "${NAMES[@]}"; do
+    [ "${CAT_OF[$n]}" = "$CAT" ] || continue
     if [ "$n" = "$ACTIVE" ]; then
       DISPLAY_LINES+=("$MARK$n")
     else
       DISPLAY_LINES+=("  $n")
     fi
   done
-  PICKED="$(printf '%s\n' "${DISPLAY_LINES[@]}" | rofi -dmenu -i -p "Desktop Theme" -theme "$ROFI_CURRENT")"
+  if [ "${#DISPLAY_LINES[@]}" -eq 0 ]; then
+    notify-send "Desktop Theme" "No themes in $CAT yet - a theme is listed there when ~/.config/waybar/themes/<name>/category says $CAT"
+    exit 0
+  fi
+  PICKED="$(printf '%s\n' "${DISPLAY_LINES[@]}" | rofi -dmenu -i -p "Desktop Themes \\ $CAT" -theme "$ROFI_CURRENT")" || exit 0
   # Strip the exact prefix that line got (the marker or two spaces) - not a
   # fixed character count, which broke when the two prefixes differed.
   CHOSEN="${PICKED#"$MARK"}"

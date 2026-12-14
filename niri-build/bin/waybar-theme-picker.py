@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
-"""Desktop Theme picker with a preview of every bar (GTK 4).
+r"""Desktop Theme picker with a preview of every bar (GTK 4).
 
 Run by waybar-theme.sh in place of its plain rofi list. Each row shows the
 theme's name and a picture of its waybar (rendered in advance with demo data,
 see niri-build/render-waybar-previews.py; the installers put the pictures in
 ~/.local/share/waybar-theme-previews/). Prints the chosen theme name.
 
+Themes are grouped in categories - "Desktop Themes \ HANCORE" (the upstream
+HANCORE-linux collection) and "Desktop Themes \ Custom" (the user's own). A
+theme's category is the first line of themes/<name>/category; a theme without
+that file is HANCORE. The picker opens on the category list (the active
+theme's category highlighted); Esc (or Backspace in an empty filter) goes
+back to it.
+
 Keys: type to filter, Up/Down (or Tab) to move, Enter or double-click to
-apply, Esc to cancel.
+open/apply, Esc to go back / cancel.
 Exit status: 0 chosen (name on stdout), 1 cancelled, 3 GTK unavailable
 (waybar-theme.sh then falls back to rofi).
 
@@ -52,10 +59,40 @@ row:selected label.name { color: %(accent)s; }
 label.tag { color: %(subtext)s; }
 label.hint { color: %(subtext)s; margin: 4px 14px 10px 14px; }
 label.nopreview { color: %(subtext)s; font-style: italic; }
+label.crumb { font-weight: bold; margin: 12px 14px 0 0; }
+label.crumb-root { color: %(subtext)s; margin: 12px 0 0 14px; }
+label.empty { color: %(subtext)s; margin: 40px; }
+label.count { color: %(subtext)s; }
+row.category { padding: 14px 14px; }
 """
 
 
 ROW_WIDTH = 1220   # window 1280 minus row padding
+
+ROOT = "Desktop Themes"
+# Always listed, in this order (Custom even while empty); any other category
+# name found in a marker file is listed after them.
+CATEGORIES = ("HANCORE", "Custom")
+CATEGORY_INFO = {
+    "HANCORE": "The original HANCORE-linux waybar theme collection",
+    "Custom": "Your own themes",
+}
+EMPTY_CUSTOM = ("No custom themes yet.\n\nA theme is listed here when its folder "
+                "~/.config/waybar/themes/<name>/ holds a file named \"category\" "
+                "with the word Custom in it.")
+
+
+def theme_category(themes_dir, name):
+    try:
+        with open(os.path.join(themes_dir, name, "category"), encoding="utf-8") as f:
+            cat = f.readline().strip()
+    except OSError:
+        return CATEGORIES[0]
+    # match the known names case-insensitively ("custom" -> "Custom")
+    for c in CATEGORIES:
+        if cat.lower() == c.lower():
+            return c
+    return cat or CATEGORIES[0]
 
 
 class Picker(Gtk.ApplicationWindow):
@@ -65,22 +102,46 @@ class Picker(Gtk.ApplicationWindow):
         self.set_default_size(1280, 760)
         names = sorted(n for n in os.listdir(args.themes)
                        if os.path.isfile(os.path.join(args.themes, n, "config.jsonc")))
+        self.cat_of = {n: theme_category(args.themes, n) for n in names}
+        found = set(self.cat_of.values())
+        self.categories = list(CATEGORIES) + sorted(found - set(CATEGORIES))
+        self.category = None              # None = the category list is showing
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.search = Gtk.SearchEntry(placeholder_text="Desktop Theme - type to filter")
+        crumbs = Gtk.Box()
+        self.crumb_root = Gtk.Label(label=ROOT, xalign=0)
+        self.crumb_root.add_css_class("crumb-root")
+        self.crumb = Gtk.Label(xalign=0)
+        self.crumb.add_css_class("crumb")
+        crumbs.append(self.crumb_root)
+        crumbs.append(self.crumb)
+        box.append(crumbs)
+        self.search = Gtk.SearchEntry()
         self.search.connect("search-changed", lambda *_: self.refilter())
         self.search.connect("activate", lambda *_: self.choose_selected())
         box.append(self.search)
 
+        # page 1: the categories
+        self.cats = Gtk.ListBox(selection_mode=Gtk.SelectionMode.BROWSE)
+        self.cats.connect("row-activated", lambda _l, row: self.open_category(row.name))
+        for c in self.categories:
+            self.cats.append(self.make_category_row(c, sum(1 for v in self.cat_of.values() if v == c)))
+        # page 2: the themes of one category
         self.list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.BROWSE)
         self.list.set_filter_func(self.filter_row)
         self.list.connect("row-activated", lambda _l, row: self.choose(row.name))
+        self.empty = Gtk.Label(wrap=True, justify=Gtk.Justification.CENTER)
+        self.empty.add_css_class("empty")
+        self.list.set_placeholder(self.empty)
         sw = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
         sw.set_child(self.list)
-        box.append(sw)
-        hint = Gtk.Label(label="Enter apply  ·  Esc cancel  ·  previews use demo data", xalign=0)
-        hint.add_css_class("hint")
-        box.append(hint)
+        self.stack = Gtk.Stack(vexpand=True)
+        self.stack.add_named(self.cats, "categories")
+        self.stack.add_named(sw, "themes")
+        box.append(self.stack)
+        self.hint = Gtk.Label(xalign=0)
+        self.hint.add_css_class("hint")
+        box.append(self.hint)
         self.set_child(box)
 
         active_row = None
@@ -89,19 +150,83 @@ class Picker(Gtk.ApplicationWindow):
             self.list.append(row)
             if n == args.active:
                 active_row = row
-        first = active_row or self.list.get_row_at_index(0)
         self.sw = sw
-        if first:
-            self.list.select_row(first)
-            # Rows have no size until the window is laid out: retry until the
-            # list has a height, then centre the current theme.
-            self._tries = 0
-            GLib.timeout_add(50, self.initial_scroll, first)
+        self._tries = 0
 
         keys = Gtk.EventControllerKey()
         keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         keys.connect("key-pressed", self.on_key)
         self.add_controller(keys)
+
+        # always start on the category list, with the active theme's
+        # category highlighted; opening it then highlights the active theme
+        self.active_row = active_row
+        self.show_categories(highlight=self.cat_of.get(args.active))
+
+    def make_category_row(self, cat, count):
+        row = Gtk.ListBoxRow()
+        row.name = cat
+        row.add_css_class("category")
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        head = Gtk.Box(spacing=10)
+        lab = Gtk.Label(label=cat, xalign=0)
+        lab.add_css_class("name")
+        head.append(lab)
+        cnt = Gtk.Label(label="%d theme%s" % (count, "" if count == 1 else "s"))
+        cnt.add_css_class("count")
+        head.append(cnt)
+        if self.args.active and self.cat_of.get(self.args.active) == cat:
+            tag = Gtk.Label(label="● current")
+            tag.add_css_class("tag")
+            head.append(tag)
+        v.append(head)
+        info = CATEGORY_INFO.get(cat)
+        if info:
+            sub = Gtk.Label(label=info, xalign=0)
+            sub.add_css_class("tag")
+            v.append(sub)
+        row.set_child(v)
+        return row
+
+    def show_categories(self, highlight=None):
+        prev = self.category or highlight
+        self.category = None
+        self.crumb_root.set_label(ROOT)
+        self.crumb.set_label("")
+        self.search.set_visible(False)
+        self.stack.set_visible_child_name("categories")
+        self.hint.set_label("Enter open  ·  Esc cancel")
+        i, target = 0, None
+        while (r := self.cats.get_row_at_index(i)) is not None:
+            if r.name == prev or (prev is None and target is None):
+                target = r
+            i += 1
+        if target is not None:
+            self.cats.select_row(target)
+            target.grab_focus()
+
+    def open_category(self, cat, select=None):
+        self.category = cat
+        self.crumb_root.set_label(ROOT + "  \\  ")
+        self.crumb.set_label(cat)
+        self.search.set_text("")
+        self.search.set_placeholder_text("%s \\ %s - type to filter" % (ROOT, cat))
+        self.search.set_visible(True)
+        self.empty.set_label(EMPTY_CUSTOM if cat == "Custom" else "No themes in %s." % cat)
+        self.stack.set_visible_child_name("themes")
+        self.hint.set_label("Enter apply  ·  Esc back  ·  previews use demo data")
+        self.list.invalidate_filter()
+        rows = self.visible_rows()
+        select = select or self.active_row
+        first = select if select in rows else (rows[0] if rows else None)
+        if first is not None:
+            self.list.select_row(first)
+            # Rows have no size until the window is laid out: retry until the
+            # list has a height, then centre the current theme.
+            self._tries = 0
+            GLib.timeout_add(50, self.initial_scroll, first)
+        else:
+            self.sw.get_vadjustment().set_value(0)
         self.search.grab_focus()
 
     def make_row(self, name):
@@ -142,6 +267,8 @@ class Picker(Gtk.ApplicationWindow):
         return row
 
     def filter_row(self, row):
+        if self.cat_of.get(row.name) != self.category:
+            return False
         q = self.search.get_text().strip().lower()
         return not q or q in row.name.lower()
 
@@ -194,8 +321,25 @@ class Picker(Gtk.ApplicationWindow):
 
     def on_key(self, _c, keyval, _code, state):
         k = Gdk.keyval_name(keyval)
-        if k == "Escape":
-            self.close(); return True
+        if self.category is None:             # category list: let it navigate
+            if k == "Escape":
+                self.close(); return True
+            if k in ("Right", "Tab", "Return", "KP_Enter"):
+                sel = self.cats.get_selected_row()
+                if sel is not None:
+                    self.open_category(sel.name)
+                return True
+            if k in ("Up", "Down", "ISO_Left_Tab"):
+                sel = self.cats.get_selected_row()
+                i = sel.get_index() if sel is not None else 0
+                i += 1 if k == "Down" else -1
+                row = self.cats.get_row_at_index(max(0, min(len(self.categories) - 1, i)))
+                if row is not None:
+                    self.cats.select_row(row)
+                return True
+            return False
+        if k == "Escape" or (k == "BackSpace" and not self.search.get_text()):
+            self.show_categories(); return True
         if k in ("Down", "Tab"):
             self.move(1); return True
         if k in ("Up", "ISO_Left_Tab"):

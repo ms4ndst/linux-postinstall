@@ -1639,7 +1639,7 @@ def adapt_config(cfg, name):
     #       "v2.1-2" entry in THEME_CSS_PATCHES. Replaces the gauge config above.
     #       (The disk bar now ships 6 cells and thresholds - previously
     #       10 - narrowed by 3f2d below to fit the CC meter in the row.)
-    #       v2.1-4 is a derived copy of v2.1-2 (see DERIVED_THEMES) and gets
+    #       v2.1-4 is a derived copy of v2.1-2 (see CUSTOM_THEMES) and gets
     #       the exact same widget treatment.
     if name in ("v2.1-2", "v2.1-4", "v2.1-2b"):
         _ORANGE, _EMPTY = "#f2b35c", "#6e6a86"
@@ -2445,9 +2445,43 @@ THEME_CSS_PATCHES["v2.1-4"] = THEME_CSS_PATCHES["v2.1-2"].replace(
 # parent's source files under its own name, so adapt_config /
 # THEME_CSS_SUBS / THEME_CSS_PATCHES can key on the new name.
 DERIVED_THEMES = {
+}
+
+# The user's own themes, listed under "Desktop Themes \ Custom" in the theme
+# picker (the rest are "Desktop Themes \ HANCORE"). Same shape as
+# DERIVED_THEMES: new name -> upstream theme dir it is built from, retuned via
+# adapt_config / THEME_CSS_SUBS / THEME_CSS_PATCHES keyed on the new name.
+CUSTOM_THEMES = {
     "v2.1-4": "v2.1-2",
     "v2.1-2b": "v2.1-2",
+    # (+ the Tokyo neighborhood themes, registered from TOKYO_THEMES below)
 }
+
+# A custom theme's own colors. A derived theme otherwise inherits its parent's
+# palette (it is extracted from the parent's css), so these REPLACE the
+# extracted roles wholesale - every role the templates use - before anything
+# is written: the bar's inlined @background/@foreground/@accent, rofi, kitty,
+# dunst, starship, sway borders / niri focus ring and the polybar [colors]
+# ini that the GTK (Rice-<name>), Neovim and VS Code generators read.
+# star_* pin the starship prompt's three hue segments (starship_colors would
+# otherwise fall back to accent mixes for a theme whose css lacks those hues).
+CUSTOM_PALETTES = {
+}
+
+# The parent's leftover hardcoded colors (state colors, shadows, calendar
+# spans) mapped onto the custom palette: old hex -> new hex, case-insensitive,
+# applied to the parent's style.css, config.jsonc and bundled .css alike.
+CUSTOM_RECOLOR = {
+}
+
+def recolor(text, name):
+    for old, new in CUSTOM_RECOLOR.get(name, {}).items():
+        text = re.sub(re.escape(old) + r"(?![0-9a-fA-F])", new, text, flags=re.I)
+    return text
+
+# Each generated theme dir gets a one-line "category" file the picker groups
+# by. No extension on purpose: the switcher copies a theme's *.css siblings.
+CATEGORY_FILE = "category"
 
 
 # Per-theme CSS text substitutions, applied to the upstream stylesheet in place
@@ -2619,13 +2653,521 @@ def write_text(path, content):
     path.write_text(content, encoding="utf-8")
 
 
-def process_theme(src_dir, name):
+# ------------------------------------------------------------------ tokyo --
+# Tokyo neighborhood themes (category Custom). Unlike the other derived themes
+# these are NOT a recolored upstream bar: each gets its own layout and its own
+# stylesheet from the templates below. Only the module definitions (exec
+# paths, click actions, icons - already adapted to this rice) come from the
+# parent, v7.2, which carries every module these bars use.
+#
+# Two layouts, both fully rounded:
+#   "capsules" - three gradient-filled capsule islands: place + clock + media
+#                on the left, the desktops alone in the middle, the stats on
+#                the right (+ a small tray capsule).
+#   "pills"    - every module its own rounded pill; the clock alone mid-bar.
+# Japanese throughout: a kanji place-name badge (click = Desktop Theme
+# picker), a kanji label on every stat (時 time, 算 cpu, 記 memory, 音 volume,
+# 網 network, 電 battery), a 月日 date and 一二三 desktop numerals. All colors
+# are traditional Japanese colors (nippon-iro), named in the comments.
+TOKYO_PARENT = "v7.2"
+
+TOKYO_THEMES = {
+    # 渋谷 Shibuya - the scramble crossing at night under the giant screens:
+    # 瑠璃 lapis flowing into 躑躅 azalea magenta, 山吹 gold for the current
+    # desktop, crosswalk-white on the right.
+    "tokyo-shibuya": {
+        "kanji": "渋谷", "romaji": "SHIBUYA", "layout": "capsules",
+        "palette": {
+            "base": "#141633", "mantle": "#0d0f24",
+            "surface0": "#1f2350", "surface1": "#2d3268", "surface2": "#3e4482",
+            "text": "#f4f1ff", "subtext": "#aeb1d8", "accent": "#e95295",
+            "red": "#e83929", "green": "#3eb370", "yellow": "#f8b500",
+            "blue": "#1e50a2", "cyan": "#4cb4e7", "teal": "#38b48b",
+            "orange": "#ee7800", "pink": "#f09199", "lavender": "#a59aca",
+            "star_cyan": "#4cb4e7", "star_pink": "#e95295", "star_blue": "#1e50a2",
+        },
+        "label": "#e95295", "clock_label": "#f8b500",
+        "css": {
+            "L_BG": "linear-gradient(90deg, #1e50a2, #e95295)", "L_FG": "#ffffff",
+            "L_BORDER": "alpha(#ffffff, 0.25)",
+            "C_BG": "#141633", "C_BORDER": "alpha(#e95295, 0.6)",
+            "WS_FG": "#f4f1ff", "WS_EMPTY": "alpha(#f4f1ff, 0.35)",
+            "WS_ACT_BG": "#f8b500", "WS_ACT_FG": "#141633",
+            "R_BG": "linear-gradient(90deg, #ffffff, #d3cdf0)", "R_FG": "#141633",
+            "R_BORDER": "alpha(#ffffff, 0.6)",
+            "WARN": "#ee7800", "CRIT": "#e83929",
+        },
+    },
+    # 新宿 Shinjuku - Kabukicho neon: 漆黒 lacquer-black pills edged in neon
+    # 紅 crimson, 新橋 shinbashi-cyan labels, a crimson place sign.
+    "tokyo-shinjuku": {
+        "kanji": "新宿", "romaji": "KABUKICHO", "layout": "pills",
+        "palette": {
+            "base": "#0b0b14", "mantle": "#06060c",
+            "surface0": "#161624", "surface1": "#24243a", "surface2": "#35355a",
+            "text": "#f2f0ff", "subtext": "#a19fc4", "accent": "#ff2e7e",
+            "red": "#ff3355", "green": "#2ef2a0", "yellow": "#ffe14a",
+            "blue": "#4d7cff", "cyan": "#22e6ff", "teal": "#22e6ff",
+            "orange": "#ff8c2e", "pink": "#ff5fd2", "lavender": "#b88cff",
+            "star_cyan": "#22e6ff", "star_pink": "#ff2e7e", "star_blue": "#4d7cff",
+        },
+        "label": "#22e6ff", "clock_label": "#ff2e7e",
+        "css": {
+            "PILL_BG": "#12121e", "PILL_FG": "#f2f0ff",
+            "PILL_BORDER": "alpha(#ff2e7e, 0.75)",
+            "PILL_SHADOW": "0 0 5px alpha(#ff2e7e, 0.55)",
+            "PLACE_BG": "#ff2e7e", "PLACE_FG": "#0b0b14", "PLACE_BORDER": "#ff2e7e",
+            "CLOCK_BG": "#12121e", "CLOCK_FG": "#22e6ff", "CLOCK_BORDER": "#22e6ff",
+            "WS_FG": "#f2f0ff", "WS_EMPTY": "alpha(#f2f0ff, 0.3)",
+            "WS_ACT_BG": "#22e6ff", "WS_ACT_FG": "#0b0b14",
+            "WARN": "#ffe14a", "CRIT": "#ff3355",
+        },
+    },
+    # 浅草 Asakusa - the Kaminarimon gate: a solid 朱 vermilion capsule with
+    # 金 gold trim, 漆 lacquer-black desktops, a 生成り washi-paper lantern on
+    # the right with 墨 ink text and vermilion labels.
+    "tokyo-asakusa": {
+        "kanji": "雷門", "romaji": "ASAKUSA", "layout": "capsules",
+        "palette": {
+            "base": "#1f1414", "mantle": "#150d0d",
+            "surface0": "#2e1e1c", "surface1": "#432b27", "surface2": "#5c3b35",
+            "text": "#fbf6ea", "subtext": "#cdb8a0", "accent": "#d3381c",
+            "red": "#c9171e", "green": "#6b8e3a", "yellow": "#e6b422",
+            "blue": "#165e83", "cyan": "#2a83a2", "teal": "#47885e",
+            "orange": "#eb6101", "pink": "#e9a1b0", "lavender": "#8f77b5",
+            "star_cyan": "#e6b422", "star_pink": "#d3381c", "star_blue": "#165e83",
+        },
+        "label": "#d3381c", "clock_label": "#f5d77a",
+        "css": {
+            "L_BG": "#c9301a", "L_FG": "#fbf6ea", "L_BORDER": "#e6b422",
+            "C_BG": "#1f1414", "C_BORDER": "alpha(#e6b422, 0.7)",
+            "WS_FG": "#e6b422", "WS_EMPTY": "alpha(#e6b422, 0.35)",
+            "WS_ACT_BG": "#d3381c", "WS_ACT_FG": "#fbf6ea",
+            "R_BG": "linear-gradient(180deg, #fbf6ea, #efe2c6)", "R_FG": "#2b1d1a",
+            "R_BORDER": "#e6b422",
+            "WARN": "#eb6101", "CRIT": "#c9171e",
+        },
+    },
+    # 中目黒 Nakameguro - sakura over the Meguro River: pale 桜 cherry-blossom
+    # pills with 紫 plum text and 紅梅 plum-blossom labels, a 桜→藤 wisteria
+    # clock, on a dusk-violet desktop.
+    "tokyo-nakameguro": {
+        "kanji": "中目黒", "romaji": "SAKURA", "layout": "pills",
+        "palette": {
+            "base": "#262033", "mantle": "#1b1726",
+            "surface0": "#342c45", "surface1": "#463c5a", "surface2": "#5a4f70",
+            "text": "#fdeff2", "subtext": "#c7b3c4", "accent": "#e8668e",
+            "red": "#d6466f", "green": "#a8c97f", "yellow": "#ffd97a",
+            "blue": "#89a6d8", "cyan": "#95cfd0", "teal": "#95cfd0",
+            "orange": "#f6a77b", "pink": "#f7b7c7", "lavender": "#c6b2e6",
+            "star_cyan": "#95cfd0", "star_pink": "#e8668e", "star_blue": "#89a6d8",
+        },
+        "label": "#d6466f", "clock_label": "#7a3b6a",
+        "css": {
+            "PILL_BG": "#fbe3ea", "PILL_FG": "#3b2a3f",
+            "PILL_BORDER": "alpha(#ffffff, 0.7)",
+            "PILL_SHADOW": "0 1px 3px alpha(#000000, 0.35)",
+            "PLACE_BG": "#e8668e", "PLACE_FG": "#ffffff", "PLACE_BORDER": "#f7b7c7",
+            "CLOCK_BG": "linear-gradient(90deg, #f9c6d4, #cbb8ea)", "CLOCK_FG": "#3b2a3f",
+            "CLOCK_BORDER": "alpha(#ffffff, 0.7)",
+            "WS_FG": "#3b2a3f", "WS_EMPTY": "alpha(#3b2a3f, 0.35)",
+            "WS_ACT_BG": "#d6466f", "WS_ACT_FG": "#ffffff",
+            "WARN": "#c2621f", "CRIT": "#b3203f",
+        },
+    },
+    # 上野 Ueno - Ueno Park and the lotus of Shinobazu Pond: 萌葱 moegi →
+    # 若竹 young-bamboo green on the left, 蓮 lotus-pink current desktop on
+    # deep pond water, a lotus-petal capsule on the right.
+    "tokyo-ueno": {
+        "kanji": "上野", "romaji": "UENO PARK", "layout": "capsules",
+        "palette": {
+            "base": "#10201a", "mantle": "#0a1611",
+            "surface0": "#1a3028", "surface1": "#264238", "surface2": "#35574a",
+            "text": "#eef5e8", "subtext": "#a9c2ae", "accent": "#ee7f98",
+            "red": "#d75455", "green": "#68be8d", "yellow": "#e6c35c",
+            "blue": "#5b8fb9", "cyan": "#6ec5b8", "teal": "#38b48b",
+            "orange": "#ec8d5c", "pink": "#f6b3c2", "lavender": "#b3a4d6",
+            "star_cyan": "#6ec5b8", "star_pink": "#ee7f98", "star_blue": "#5b8fb9",
+        },
+        "label": "#c8456a", "clock_label": "#fde2e4",
+        "css": {
+            "L_BG": "linear-gradient(90deg, #006e54, #68be8d)", "L_FG": "#ffffff",
+            "L_BORDER": "alpha(#ffffff, 0.25)",
+            "C_BG": "#10201a", "C_BORDER": "alpha(#68be8d, 0.6)",
+            "WS_FG": "#a8dcb8", "WS_EMPTY": "alpha(#a8dcb8, 0.35)",
+            "WS_ACT_BG": "#ee7f98", "WS_ACT_FG": "#10201a",
+            "R_BG": "linear-gradient(90deg, #fde2e4, #d8efd9)", "R_FG": "#10302a",
+            "R_BORDER": "alpha(#ffffff, 0.6)",
+            "WARN": "#c26a1f", "CRIT": "#b8262f",
+        },
+    },
+    # 谷中銀座 Yanaka Ginza - the Showa-era shopping street at sunset, seen
+    # from the 夕焼けだんだん steps: 生成り cream shop-sign pills with 焦茶
+    # dark-brown text and 茜 madder labels, a 茜→橙→山吹 sunset place sign
+    # with the neighborhood cat, and a dark 焦茶 clock.
+    "tokyo-yanaka-ginza": {
+        "kanji": "\U000f011b 谷中銀座", "romaji": "YANAKA", "layout": "pills",
+        "palette": {
+            "base": "#241b1f", "mantle": "#1a1316",
+            "surface0": "#33282c", "surface1": "#46383c", "surface2": "#5c4a4e",
+            "text": "#f8eee2", "subtext": "#cfb8a6", "accent": "#ee7800",
+            "red": "#b7282e", "green": "#93a35a", "yellow": "#f8b500",
+            "blue": "#6c84b5", "cyan": "#7fb1b0", "teal": "#7fb1b0",
+            "orange": "#ee7800", "pink": "#e8a49b", "lavender": "#ac91b8",
+            "star_cyan": "#f8b500", "star_pink": "#b7282e", "star_blue": "#6c84b5",
+        },
+        "label": "#b7282e", "clock_label": "#f8b500",
+        "css": {
+            "PILL_BG": "#f3e7d3", "PILL_FG": "#3b2a20",
+            "PILL_BORDER": "alpha(#ffffff, 0.5)",
+            "PILL_SHADOW": "0 1px 3px alpha(#000000, 0.4)",
+            "PLACE_BG": "linear-gradient(90deg, #b7282e, #ee7800, #f8b500)",
+            "PLACE_FG": "#ffffff", "PLACE_BORDER": "alpha(#ffffff, 0.4)",
+            "CLOCK_BG": "#3b2a20", "CLOCK_FG": "#f8eee2", "CLOCK_BORDER": "#ee7800",
+            "WS_FG": "#3b2a20", "WS_EMPTY": "alpha(#3b2a20, 0.35)",
+            "WS_ACT_BG": "#b7282e", "WS_ACT_FG": "#f8eee2",
+            "WARN": "#c26a00", "CRIT": "#b7282e",
+        },
+    },
+    # 両国 Ryogoku - sumo at the Kokugikan and the Sumida River fireworks:
+    # an 江戸紫 Edo-purple curtain capsule, 墨 ink-black desktops with a
+    # 金 gold firework for the current one, and the 土俵 clay of the ring
+    # on the right with 紅 crimson labels.
+    "tokyo-ryogoku": {
+        "kanji": "両国", "romaji": "SUMO", "layout": "capsules",
+        "palette": {
+            "base": "#17151f", "mantle": "#100e16",
+            "surface0": "#24202f", "surface1": "#342e44", "surface2": "#463e5c",
+            "text": "#f5f0e6", "subtext": "#b9b0c6", "accent": "#9b6fc4",
+            "red": "#c53d43", "green": "#6a9a5b", "yellow": "#f2c14e",
+            "blue": "#4a6fa5", "cyan": "#6aa6b8", "teal": "#5a9a8a",
+            "orange": "#e0813a", "pink": "#d98ea6", "lavender": "#b9a3dc",
+            "star_cyan": "#f2c14e", "star_pink": "#c53d43", "star_blue": "#745399",
+        },
+        "label": "#a8322f", "clock_label": "#f2c14e",
+        "css": {
+            "L_BG": "linear-gradient(90deg, #4b2a6e, #745399)", "L_FG": "#f5f0e6",
+            "L_BORDER": "alpha(#f2c14e, 0.6)",
+            "C_BG": "#17151f", "C_BORDER": "alpha(#9b6fc4, 0.7)",
+            "WS_FG": "#d8c9ee", "WS_EMPTY": "alpha(#d8c9ee, 0.35)",
+            "WS_ACT_BG": "#f2c14e", "WS_ACT_FG": "#17151f",
+            "R_BG": "linear-gradient(180deg, #e3c79c, #c9a46f)", "R_FG": "#2a1c14",
+            "R_BORDER": "alpha(#fff3dc, 0.55)",
+            "WARN": "#9a4a00", "CRIT": "#8f1d22",
+        },
+    },
+    # 代々木 Yoyogi - the forest of Meiji Jingu: deep 深緑 forest pills with
+    # 若葉 young-leaf text and 銀杏 ginkgo-gold labels, the unpainted 檜
+    # cypress torii as the place sign, and a ginkgo clock.
+    "tokyo-yoyogi": {
+        "kanji": "代々木", "romaji": "MEIJI JINGU", "layout": "pills",
+        "palette": {
+            "base": "#0f1a14", "mantle": "#0a120e",
+            "surface0": "#1a2b22", "surface1": "#253d30", "surface2": "#335241",
+            "text": "#edf3e4", "subtext": "#a9bfa5", "accent": "#f2c12e",
+            "red": "#c8553d", "green": "#8cc06b", "yellow": "#f2c12e",
+            "blue": "#5f8fb0", "cyan": "#7cbfae", "teal": "#4f9a7a",
+            "orange": "#e39a3b", "pink": "#e0a3a0", "lavender": "#a9a3cf",
+            "star_cyan": "#8cc06b", "star_pink": "#f2c12e", "star_blue": "#4f9a7a",
+        },
+        "label": "#f2c12e", "clock_label": "#1d3a1f",
+        "css": {
+            "PILL_BG": "#1a2e23", "PILL_FG": "#dcebd0",
+            "PILL_BORDER": "alpha(#8cc06b, 0.45)",
+            "PILL_SHADOW": "0 1px 3px alpha(#000000, 0.45)",
+            "PLACE_BG": "linear-gradient(90deg, #a8764a, #d4a26a)", "PLACE_FG": "#fff8ec",
+            "PLACE_BORDER": "alpha(#fff3dc, 0.45)",
+            "CLOCK_BG": "linear-gradient(90deg, #f5d04a, #e6a817)", "CLOCK_FG": "#1d2a16",
+            "CLOCK_BORDER": "alpha(#fff3c4, 0.6)",
+            "WS_FG": "#dcebd0", "WS_EMPTY": "alpha(#dcebd0, 0.3)",
+            "WS_ACT_BG": "#f2c12e", "WS_ACT_FG": "#0f1a14",
+            "WARN": "#f2c12e", "CRIT": "#e0553d",
+        },
+    },
+}
+
+TOKYO_STATS = ["custom/weather", "cpu", "memory", "pulseaudio", "network",
+               "battery", "bluetooth", "custom/power-profile",
+               "custom/notification-silencing-indicator", "custom/caffeine",
+               "custom/update"]
+
+# Shared by both layouts: the base font, tooltips, the desktop buttons and the
+# battery states. @@KEY@@ = a value from the theme's "css" dict (plus TEXT /
+# BASE / ACC from its palette). No `*` rule (see PALETTE_CSS_TEMPLATE).
+TOKYO_CSS_COMMON = """@import "../omarchy/current/theme/waybar.css";
+
+window#waybar {
+  background: transparent;
+  color: @@TEXT@@;
+  /* Propo, not plain "Nerd Font": in the plain variant every icon reserves
+     one cell but draws wider, spilling into the right padding, so an icon
+     sits off-centre in its pill. Propo reserves the icon's real width (same
+     letters, from the same JetBrainsMono.zip the installers unpack). */
+  font-family: "JetBrainsMono Nerd Font Propo", "JetBrainsMono Nerd Font",
+               "Noto Sans CJK JP", sans-serif;
+  font-size: 13px;
+  font-weight: bold;
+}
+tooltip {
+  background: @@BASE@@;
+  border: 1px solid @@ACC@@;
+  border-radius: 12px;
+}
+tooltip label {
+  color: @@TEXT@@;
+}
+#workspaces button {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  min-height: 0;
+  min-width: 0;
+  padding: 0 7px;
+  margin: 3px 1px;
+  border-radius: 20px;
+  color: @@WS_FG@@;
+}
+#workspaces button label {
+  color: @@WS_FG@@;
+}
+#workspaces button.empty label {
+  color: @@WS_EMPTY@@;
+}
+#workspaces button.active,
+#workspaces button.focused {
+  background: @@WS_ACT_BG@@;
+}
+#workspaces button.active label,
+#workspaces button.focused label {
+  color: @@WS_ACT_FG@@;
+}
+#workspaces button:hover {
+  background: alpha(@@WS_ACT_BG@@, 0.4);
+}
+#battery.warning:not(.charging) {
+  color: @@WARN@@;
+}
+#battery.critical:not(.charging) {
+  color: @@CRIT@@;
+}
+#custom-place {
+  font-size: 14px;
+}
+"""
+
+TOKYO_CSS_CAPSULES = """
+#tk-left,
+#tk-right,
+#workspaces,
+#tray {
+  margin: 4px 5px;
+  padding: 0 6px;
+  border-radius: 20px;
+}
+#tk-left {
+  background: @@L_BG@@;
+  border: 1px solid @@L_BORDER@@;
+}
+#custom-place,
+#clock,
+#mpris {
+  padding: 0 9px;
+  color: @@L_FG@@;
+  background: transparent;
+}
+#workspaces {
+  background: @@C_BG@@;
+  border: 1px solid @@C_BORDER@@;
+  padding: 0 4px;
+}
+#tk-right {
+  background: @@R_BG@@;
+  border: 1px solid @@R_BORDER@@;
+}
+#tk-right label {
+  color: @@R_FG@@;
+}
+#custom-weather,
+#cpu,
+#memory,
+#pulseaudio,
+#network,
+#battery,
+#bluetooth,
+#custom-power-profile,
+#custom-notification-silencing-indicator,
+#custom-update {
+  padding: 0 7px;
+  background: transparent;
+}
+#tray {
+  background: @@C_BG@@;
+  border: 1px solid @@C_BORDER@@;
+  padding: 0 10px;
+}
+"""
+
+TOKYO_CSS_PILLS = """
+.modules-left {
+  margin-left: 4px;
+}
+.modules-right {
+  margin-right: 4px;
+}
+#custom-place,
+#workspaces,
+#mpris,
+#clock,
+#custom-weather,
+#cpu,
+#memory,
+#pulseaudio,
+#network,
+#battery,
+#bluetooth,
+#custom-power-profile,
+#custom-notification-silencing-indicator,
+#custom-caffeine,
+#custom-update,
+#tray {
+  background: @@PILL_BG@@;
+  color: @@PILL_FG@@;
+  border: 1px solid @@PILL_BORDER@@;
+  border-radius: 12px;
+  margin: 4px 3px;
+  padding: 0 11px;
+  box-shadow: @@PILL_SHADOW@@;
+}
+#workspaces {
+  padding: 0 3px;
+}
+#workspaces button {
+  border-radius: 9px;
+}
+#custom-place {
+  background: @@PLACE_BG@@;
+  color: @@PLACE_FG@@;
+  border-color: @@PLACE_BORDER@@;
+}
+#clock {
+  background: @@CLOCK_BG@@;
+  color: @@CLOCK_FG@@;
+  border-color: @@CLOCK_BORDER@@;
+}
+"""
+
+# Appended after the universal workspace/caffeine block (which pins the
+# caffeine widget's padding) so a Tokyo pill keeps its own padding.
+TOKYO_CSS_TAIL = """/* --- Tokyo theme: keep the pill padding on the caffeine widget --- */
+window#waybar #custom-caffeine {
+  padding: 0 @@CAF_PAD@@;
+}
+"""
+
+
+def _tokyo_fill(template, vals):
+    out = template
+    for k, v in vals.items():
+        out = out.replace("@@%s@@" % k, v)
+    left = re.findall(r"@@\w+@@", out)
+    if left:
+        raise ValueError("unfilled tokyo css keys: %s" % sorted(set(left)))
+    return out
+
+
+def tokyo_css(name):
+    t = TOKYO_THEMES[name]
+    vals = dict(t["css"], TEXT=t["palette"]["text"], BASE=t["palette"]["base"],
+                ACC=t["palette"]["accent"])
+    if "PILL_BG" not in vals:            # capsules: the stats sit on R_BG
+        vals.setdefault("WS_EMPTY", vals["WS_FG"])
+    layout = TOKYO_CSS_CAPSULES if t["layout"] == "capsules" else TOKYO_CSS_PILLS
+    return _tokyo_fill(TOKYO_CSS_COMMON + layout, vals)
+
+
+def tokyo_config(cfg, name):
+    """Lay out one Tokyo bar and give its modules Japanese formats. Module
+    definitions not listed here (exec paths, click actions) stay the parent's."""
+    t = TOKYO_THEMES[name]
+    pal = t["palette"]
+
+    def k(ch, col=t["label"]):
+        return "<span color='%s'>%s</span>" % (col, ch)
+
+    cfg["custom/place"] = {
+        "format": "%s <span size='small' weight='normal'>%s</span>" % (t["kanji"], t["romaji"]),
+        "tooltip": False,
+        "on-click": "~/.local/bin/waybar-theme.sh",
+    }
+    clk = cfg.setdefault("clock", {})
+    clk["format"] = k("時", t["clock_label"]) + " {:%m月%d日  %H:%M}"
+    clk["format-alt"] = k("時", t["clock_label"]) + " {:%Y年%m月%d日  %H:%M:%S}"
+    clk["interval"] = 1
+    clk.setdefault("calendar", {})["format"] = {
+        "months": "<span color='%s'><b>{}</b></span>" % pal["text"],
+        "weekdays": "<span color='%s'><b>{}</b></span>" % pal["yellow"],
+        "today": "<span color='%s'><b><u>{}</u></b></span>" % pal["accent"],
+    }
+    cfg.setdefault("cpu", {})["format"] = k("算") + " {usage}%"
+    mem = cfg.setdefault("memory", {})
+    mem["format"] = k("記") + " {percentage}%"
+    pa = cfg.setdefault("pulseaudio", {})
+    pa["format"] = k("音") + " {volume}%"
+    pa["format-bluetooth"] = k("音") + " {volume}%"
+    pa["format-muted"] = k("音") + " 消音"
+    net = cfg.setdefault("network", {})
+    for key in ("format", "format-wifi"):
+        net[key] = k("網") + " {essid}"
+    net["format-ethernet"] = k("網") + " 有線"
+    net["format-disconnected"] = k("網") + " 切断"
+    net["max-length"] = 22
+    bat = cfg.setdefault("battery", {})
+    for key in ("format", "format-discharging"):
+        bat[key] = k("電") + " {capacity}%"
+    bat["format-charging"] = k("電") + " 充 {capacity}%"
+    bat["format-plugged"] = k("電") + " {capacity}%"
+    bat["format-full"] = k("電") + " 満"
+    cfg.setdefault("mpris", {})["max-length"] = 26
+    for wk in ("sway/workspaces", "niri/workspaces"):
+        if isinstance(cfg.get(wk), dict):
+            cfg[wk]["persistent-workspaces"] = {"*": 5}
+            cfg[wk]["format"] = "{icon}"
+            cfg[wk]["format-icons"] = dict(JP_NUM)
+    ws = "niri/workspaces" if "niri/workspaces" in cfg else "sway/workspaces"
+    if t["layout"] == "capsules":
+        cfg["group/tk-left"] = {"orientation": "horizontal",
+                                "modules": ["custom/place", "clock", "mpris"]}
+        cfg["group/tk-right"] = {"orientation": "horizontal", "modules": list(TOKYO_STATS)}
+        cfg["modules-left"] = ["group/tk-left"]
+        cfg["modules-center"] = [ws]
+        cfg["modules-right"] = ["group/tk-right", "tray"]
+    else:
+        cfg["modules-left"] = ["custom/place", ws, "mpris"]
+        cfg["modules-center"] = ["clock"]
+        cfg["modules-right"] = list(TOKYO_STATS) + ["tray"]
+    cfg["margin-top"] = 0
+    cfg["margin-left"] = 0
+    cfg["margin-right"] = 0
+
+
+for _tn, _t in TOKYO_THEMES.items():
+    CUSTOM_THEMES[_tn] = TOKYO_PARENT
+    CUSTOM_PALETTES[_tn] = _t["palette"]
+    THEME_CSS_PATCHES[_tn] = TOKYO_CSS_TAIL.replace(
+        "@@CAF_PAD@@", "8px" if _t["layout"] == "capsules" else "11px")
+
+
+def process_theme(src_dir, name, category="HANCORE"):
     cfg_path = src_dir / "config.jsonc"
-    raw = cfg_path.read_bytes().decode("utf-8", errors="replace")
+    raw = recolor(cfg_path.read_bytes().decode("utf-8", errors="replace"), name)
     cfg = json.loads(strip_jsonc(raw))
     cfg, _dropped = adapt_config(cfg, name)
+    if name in TOKYO_THEMES:
+        tokyo_config(cfg, name)
 
-    css_text = (src_dir / "style.css").read_text(errors="replace")
+    css_text = recolor((src_dir / "style.css").read_text(errors="replace"), name)
+    if name in TOKYO_THEMES:
+        css_text = tokyo_css(name)   # its own stylesheet, not the parent's
     css_text = strip_gtk4_at_rules(css_text)
 
     # Fix a malformed comment in HANCORE's v2.9e style.css: a "/* remove comment
@@ -2658,9 +3200,15 @@ def process_theme(src_dir, name):
     for m in re.findall(r'@import\s+"([^"]+)"', css_text):
         p = (src_dir / m).resolve()
         if p.is_file():
-            imported.append(p.read_text(errors="replace"))
+            imported.append(recolor(p.read_text(errors="replace"), name))
 
     palette, dark, by_role = extract_palette(css_text, imported, raw)
+    star_pin = {}
+    if name in CUSTOM_PALETTES:
+        own = dict(CUSTOM_PALETTES[name])
+        star_pin = {k: own.pop(k) for k in list(own) if k.startswith("star_")}
+        palette.update(own)
+        dark = luminance(palette["base"]) < 0.5
     radius, font = extract_design(css_text)
     palette["radius"] = radius
     palette["elem_radius"] = max(0, radius - 4)
@@ -2668,6 +3216,7 @@ def process_theme(src_dir, name):
 
     tdir = CONF / "waybar" / "themes" / name
     tdir.mkdir(parents=True, exist_ok=True)
+    write_text(tdir / CATEGORY_FILE, category + "\n")
 
     out_cfg = json.dumps(cfg, indent=2, ensure_ascii=False) + "\n"
     # A few themes dim a module (e.g. mpris when paused) with a Pango
@@ -2722,6 +3271,8 @@ def process_theme(src_dir, name):
             if f.name == "window_pill.py":
                 write_text(tdir / f.name,
                            WINDOW_PILL_TEMPLATE.replace("@ACCENT@", palette["accent"]).replace("@TEXT@", palette["text"]))
+            elif f.name.endswith(".css") and name in CUSTOM_RECOLOR:
+                write_text(tdir / f.name, recolor(f.read_text(errors="replace"), name))
             else:
                 shutil.copy2(f, tdir / f.name)
             if f.name.endswith((".py", ".sh")):
@@ -2753,7 +3304,7 @@ def process_theme(src_dir, name):
     write_text(CONF / "dunst" / "themes" / (name + ".dunstrc"),
                DUNST_TEMPLATE.format(**p))
     write_text(CONF / "starship" / "themes" / (name + ".toml"),
-               STARSHIP_TEMPLATE.format(**starship_colors(palette, by_role)))
+               STARSHIP_TEMPLATE.format(**dict(starship_colors(palette, by_role), **star_pin)))
     write_text(CONF / "sway" / "themes" / (name + ".conf"),
                BORDERS_TEMPLATE.format(**p))
     write_text(CONF / "polybar" / "themes" / (name + ".ini"),
@@ -2787,15 +3338,17 @@ def main():
 
     # rice-synthesized themes (built from an upstream theme's source)
     src_by_name = {d.name.lower(): d for d in src_conf.iterdir() if d.is_dir()}
-    for name, parent in DERIVED_THEMES.items():
+    derived = [(n, p, "HANCORE") for n, p in DERIVED_THEMES.items()]
+    derived += [(n, p, "Custom") for n, p in CUSTOM_THEMES.items()]
+    for name, parent, category in derived:
         d = src_by_name.get(parent)
         if d is None or not (d / "config.jsonc").is_file():
             print("theme %s: skipped (parent %s not in clone)" % (name, parent))
             continue
         try:
-            process_theme(d, name)
+            process_theme(d, name, category)
             ok.append(name)
-            print("theme %s: installed (derived from %s)" % (name, parent))
+            print("theme %s: installed (%s, derived from %s)" % (name, category, parent))
         except Exception as e:
             failed.append(name)
             print("theme %s: FAILED (%s)" % (name, e))
@@ -5812,15 +6365,22 @@ RICE_EOF
 chmod +x "$BIN/speedtest.py"
 cat > "$BIN/waybar-theme-picker.py" <<'RICE_EOF'
 #!/usr/bin/env python3
-"""Desktop Theme picker with a preview of every bar (GTK 4).
+r"""Desktop Theme picker with a preview of every bar (GTK 4).
 
 Run by waybar-theme.sh in place of its plain rofi list. Each row shows the
 theme's name and a picture of its waybar (rendered in advance with demo data,
 see niri-build/render-waybar-previews.py; the installers put the pictures in
 ~/.local/share/waybar-theme-previews/). Prints the chosen theme name.
 
+Themes are grouped in categories - "Desktop Themes \ HANCORE" (the upstream
+HANCORE-linux collection) and "Desktop Themes \ Custom" (the user's own). A
+theme's category is the first line of themes/<name>/category; a theme without
+that file is HANCORE. The picker opens on the category list (the active
+theme's category highlighted); Esc (or Backspace in an empty filter) goes
+back to it.
+
 Keys: type to filter, Up/Down (or Tab) to move, Enter or double-click to
-apply, Esc to cancel.
+open/apply, Esc to go back / cancel.
 Exit status: 0 chosen (name on stdout), 1 cancelled, 3 GTK unavailable
 (waybar-theme.sh then falls back to rofi).
 
@@ -5865,10 +6425,40 @@ row:selected label.name { color: %(accent)s; }
 label.tag { color: %(subtext)s; }
 label.hint { color: %(subtext)s; margin: 4px 14px 10px 14px; }
 label.nopreview { color: %(subtext)s; font-style: italic; }
+label.crumb { font-weight: bold; margin: 12px 14px 0 0; }
+label.crumb-root { color: %(subtext)s; margin: 12px 0 0 14px; }
+label.empty { color: %(subtext)s; margin: 40px; }
+label.count { color: %(subtext)s; }
+row.category { padding: 14px 14px; }
 """
 
 
 ROW_WIDTH = 1220   # window 1280 minus row padding
+
+ROOT = "Desktop Themes"
+# Always listed, in this order (Custom even while empty); any other category
+# name found in a marker file is listed after them.
+CATEGORIES = ("HANCORE", "Custom")
+CATEGORY_INFO = {
+    "HANCORE": "The original HANCORE-linux waybar theme collection",
+    "Custom": "Your own themes",
+}
+EMPTY_CUSTOM = ("No custom themes yet.\n\nA theme is listed here when its folder "
+                "~/.config/waybar/themes/<name>/ holds a file named \"category\" "
+                "with the word Custom in it.")
+
+
+def theme_category(themes_dir, name):
+    try:
+        with open(os.path.join(themes_dir, name, "category"), encoding="utf-8") as f:
+            cat = f.readline().strip()
+    except OSError:
+        return CATEGORIES[0]
+    # match the known names case-insensitively ("custom" -> "Custom")
+    for c in CATEGORIES:
+        if cat.lower() == c.lower():
+            return c
+    return cat or CATEGORIES[0]
 
 
 class Picker(Gtk.ApplicationWindow):
@@ -5878,22 +6468,46 @@ class Picker(Gtk.ApplicationWindow):
         self.set_default_size(1280, 760)
         names = sorted(n for n in os.listdir(args.themes)
                        if os.path.isfile(os.path.join(args.themes, n, "config.jsonc")))
+        self.cat_of = {n: theme_category(args.themes, n) for n in names}
+        found = set(self.cat_of.values())
+        self.categories = list(CATEGORIES) + sorted(found - set(CATEGORIES))
+        self.category = None              # None = the category list is showing
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.search = Gtk.SearchEntry(placeholder_text="Desktop Theme - type to filter")
+        crumbs = Gtk.Box()
+        self.crumb_root = Gtk.Label(label=ROOT, xalign=0)
+        self.crumb_root.add_css_class("crumb-root")
+        self.crumb = Gtk.Label(xalign=0)
+        self.crumb.add_css_class("crumb")
+        crumbs.append(self.crumb_root)
+        crumbs.append(self.crumb)
+        box.append(crumbs)
+        self.search = Gtk.SearchEntry()
         self.search.connect("search-changed", lambda *_: self.refilter())
         self.search.connect("activate", lambda *_: self.choose_selected())
         box.append(self.search)
 
+        # page 1: the categories
+        self.cats = Gtk.ListBox(selection_mode=Gtk.SelectionMode.BROWSE)
+        self.cats.connect("row-activated", lambda _l, row: self.open_category(row.name))
+        for c in self.categories:
+            self.cats.append(self.make_category_row(c, sum(1 for v in self.cat_of.values() if v == c)))
+        # page 2: the themes of one category
         self.list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.BROWSE)
         self.list.set_filter_func(self.filter_row)
         self.list.connect("row-activated", lambda _l, row: self.choose(row.name))
+        self.empty = Gtk.Label(wrap=True, justify=Gtk.Justification.CENTER)
+        self.empty.add_css_class("empty")
+        self.list.set_placeholder(self.empty)
         sw = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
         sw.set_child(self.list)
-        box.append(sw)
-        hint = Gtk.Label(label="Enter apply  ·  Esc cancel  ·  previews use demo data", xalign=0)
-        hint.add_css_class("hint")
-        box.append(hint)
+        self.stack = Gtk.Stack(vexpand=True)
+        self.stack.add_named(self.cats, "categories")
+        self.stack.add_named(sw, "themes")
+        box.append(self.stack)
+        self.hint = Gtk.Label(xalign=0)
+        self.hint.add_css_class("hint")
+        box.append(self.hint)
         self.set_child(box)
 
         active_row = None
@@ -5902,19 +6516,83 @@ class Picker(Gtk.ApplicationWindow):
             self.list.append(row)
             if n == args.active:
                 active_row = row
-        first = active_row or self.list.get_row_at_index(0)
         self.sw = sw
-        if first:
-            self.list.select_row(first)
-            # Rows have no size until the window is laid out: retry until the
-            # list has a height, then centre the current theme.
-            self._tries = 0
-            GLib.timeout_add(50, self.initial_scroll, first)
+        self._tries = 0
 
         keys = Gtk.EventControllerKey()
         keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         keys.connect("key-pressed", self.on_key)
         self.add_controller(keys)
+
+        # always start on the category list, with the active theme's
+        # category highlighted; opening it then highlights the active theme
+        self.active_row = active_row
+        self.show_categories(highlight=self.cat_of.get(args.active))
+
+    def make_category_row(self, cat, count):
+        row = Gtk.ListBoxRow()
+        row.name = cat
+        row.add_css_class("category")
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        head = Gtk.Box(spacing=10)
+        lab = Gtk.Label(label=cat, xalign=0)
+        lab.add_css_class("name")
+        head.append(lab)
+        cnt = Gtk.Label(label="%d theme%s" % (count, "" if count == 1 else "s"))
+        cnt.add_css_class("count")
+        head.append(cnt)
+        if self.args.active and self.cat_of.get(self.args.active) == cat:
+            tag = Gtk.Label(label="● current")
+            tag.add_css_class("tag")
+            head.append(tag)
+        v.append(head)
+        info = CATEGORY_INFO.get(cat)
+        if info:
+            sub = Gtk.Label(label=info, xalign=0)
+            sub.add_css_class("tag")
+            v.append(sub)
+        row.set_child(v)
+        return row
+
+    def show_categories(self, highlight=None):
+        prev = self.category or highlight
+        self.category = None
+        self.crumb_root.set_label(ROOT)
+        self.crumb.set_label("")
+        self.search.set_visible(False)
+        self.stack.set_visible_child_name("categories")
+        self.hint.set_label("Enter open  ·  Esc cancel")
+        i, target = 0, None
+        while (r := self.cats.get_row_at_index(i)) is not None:
+            if r.name == prev or (prev is None and target is None):
+                target = r
+            i += 1
+        if target is not None:
+            self.cats.select_row(target)
+            target.grab_focus()
+
+    def open_category(self, cat, select=None):
+        self.category = cat
+        self.crumb_root.set_label(ROOT + "  \\  ")
+        self.crumb.set_label(cat)
+        self.search.set_text("")
+        self.search.set_placeholder_text("%s \\ %s - type to filter" % (ROOT, cat))
+        self.search.set_visible(True)
+        self.empty.set_label(EMPTY_CUSTOM if cat == "Custom" else "No themes in %s." % cat)
+        self.stack.set_visible_child_name("themes")
+        self.hint.set_label("Enter apply  ·  Esc back  ·  previews use demo data")
+        self.list.invalidate_filter()
+        rows = self.visible_rows()
+        select = select or self.active_row
+        first = select if select in rows else (rows[0] if rows else None)
+        if first is not None:
+            self.list.select_row(first)
+            # Rows have no size until the window is laid out: retry until the
+            # list has a height, then centre the current theme.
+            self._tries = 0
+            GLib.timeout_add(50, self.initial_scroll, first)
+        else:
+            self.sw.get_vadjustment().set_value(0)
         self.search.grab_focus()
 
     def make_row(self, name):
@@ -5955,6 +6633,8 @@ class Picker(Gtk.ApplicationWindow):
         return row
 
     def filter_row(self, row):
+        if self.cat_of.get(row.name) != self.category:
+            return False
         q = self.search.get_text().strip().lower()
         return not q or q in row.name.lower()
 
@@ -6007,8 +6687,25 @@ class Picker(Gtk.ApplicationWindow):
 
     def on_key(self, _c, keyval, _code, state):
         k = Gdk.keyval_name(keyval)
-        if k == "Escape":
-            self.close(); return True
+        if self.category is None:             # category list: let it navigate
+            if k == "Escape":
+                self.close(); return True
+            if k in ("Right", "Tab", "Return", "KP_Enter"):
+                sel = self.cats.get_selected_row()
+                if sel is not None:
+                    self.open_category(sel.name)
+                return True
+            if k in ("Up", "Down", "ISO_Left_Tab"):
+                sel = self.cats.get_selected_row()
+                i = sel.get_index() if sel is not None else 0
+                i += 1 if k == "Down" else -1
+                row = self.cats.get_row_at_index(max(0, min(len(self.categories) - 1, i)))
+                if row is not None:
+                    self.cats.select_row(row)
+                return True
+            return False
+        if k == "Escape" or (k == "BackSpace" and not self.search.get_text()):
+            self.show_categories(); return True
         if k in ("Down", "Tab"):
             self.move(1); return True
         if k in ("Up", "ISO_Left_Tab"):
@@ -8749,15 +9446,49 @@ if [ -z "$CHOSEN" ] && [ -x "$HOME/.local/bin/waybar-theme-picker.py" ] \
   esac
 fi
 if [ -z "$CHOSEN" ]; then
+  # Two steps, like the preview picker: "Desktop Themes \ <category>", then a
+  # theme in it. A theme's category is the first line of themes/<name>/category
+  # (written by the installer); no file means HANCORE. Custom is always offered.
+  declare -A CAT_OF=()
+  CATS=(HANCORE Custom)
+  for n in "${NAMES[@]}"; do
+    c="HANCORE"
+    if [ -f "$WAYBAR_THEMES_DIR/$n/category" ]; then
+      read -r c < "$WAYBAR_THEMES_DIR/$n/category" || true
+      case "${c,,}" in hancore|"") c="HANCORE" ;; custom) c="Custom" ;; esac
+    fi
+    CAT_OF[$n]="$c"
+    [[ " ${CATS[*]} " == *" $c "* ]] || CATS+=("$c")
+  done
+  CAT_LINES=()
+  for c in "${CATS[@]}"; do
+    cnt=0
+    for n in "${NAMES[@]}"; do [ "${CAT_OF[$n]}" = "$c" ] && cnt=$((cnt + 1)); done
+    if [ -n "$ACTIVE" ] && [ "${CAT_OF[$ACTIVE]:-}" = "$c" ]; then
+      CAT_LINES+=("$MARK$c  ($cnt)")
+    else
+      CAT_LINES+=("  $c  ($cnt)")
+    fi
+  done
+  CAT="$(printf '%s\n' "${CAT_LINES[@]}" | rofi -dmenu -i -p "Desktop Themes" -theme "$ROFI_CURRENT")" || exit 0
+  CAT="${CAT#"$MARK"}"
+  CAT="${CAT#  }"
+  CAT="${CAT%  (*}"
+  [ -z "$CAT" ] && exit 0
   DISPLAY_LINES=()
   for n in "${NAMES[@]}"; do
+    [ "${CAT_OF[$n]}" = "$CAT" ] || continue
     if [ "$n" = "$ACTIVE" ]; then
       DISPLAY_LINES+=("$MARK$n")
     else
       DISPLAY_LINES+=("  $n")
     fi
   done
-  PICKED="$(printf '%s\n' "${DISPLAY_LINES[@]}" | rofi -dmenu -i -p "Desktop Theme" -theme "$ROFI_CURRENT")"
+  if [ "${#DISPLAY_LINES[@]}" -eq 0 ]; then
+    notify-send "Desktop Theme" "No themes in $CAT yet - a theme is listed there when ~/.config/waybar/themes/<name>/category says $CAT"
+    exit 0
+  fi
+  PICKED="$(printf '%s\n' "${DISPLAY_LINES[@]}" | rofi -dmenu -i -p "Desktop Themes \\ $CAT" -theme "$ROFI_CURRENT")" || exit 0
   # Strip the exact prefix that line got (the marker or two spaces) - not a
   # fixed character count, which broke when the two prefixes differed.
   CHOSEN="${PICKED#"$MARK"}"
