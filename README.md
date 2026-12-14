@@ -728,7 +728,7 @@ An **OpenMandriva port** exists alongside it: [`openmandriva-sway-setup.sh`](ope
 > **⚠️ This rice depends on GNOME — don't remove GNOME wholesale.** Although Sway is a standalone Wayland compositor, the rice still leans on parts of GNOME:
 >
 > - **Login screen:** your display manager is **GDM**, which *requires* `gnome-shell` (a dnf-**protected** package — `dnf` refuses to remove it). Removing `gnome-shell`, `gnome-session` or `gdm` **breaks your graphical login** (black screen / TTY on boot).
-> - **Calendar reminders:** the rice's `calendar-reminder-daemon` reads your calendars (Google/Exchange/local) through **`evolution-data-server` + GNOME Online Accounts** and feeds reminders to dunst; `gnome-calendar` is the viewer. These are installed on purpose.
+> - **Calendar reminders:** the rice's `calendar-reminder-daemon` reads your calendars (Google/Exchange/local) through **`evolution-data-server` + GNOME Online Accounts** and feeds reminders to dunst (click a reminder to join its Google Meet, Teams or Zoom call); `gnome-calendar` is the viewer. These are installed on purpose.
 >
 > So **don't** run `dnf remove gnome-*` or `dnf group remove`. To slim GNOME down safely, answer **yes** to the installer's optional *"remove optional GNOME apps"* prompt instead — it removes only the safe, unused apps (Software, Maps, Weather, Tour, Tweaks, …) and keeps the login stack, keyring and the calendar backend. A calculator is covered by **qalculate-gtk** (installed in its place).
 
@@ -905,7 +905,7 @@ niri isn't in Fedora's repositories, so the script enables the upstream author's
 > **⚠️ This rice depends on GNOME — don't remove GNOME wholesale.** Although Niri is a standalone Wayland compositor, the rice still leans on parts of GNOME:
 >
 > - **Login screen:** your display manager is **GDM**, which *requires* `gnome-shell` (a dnf-**protected** package — `dnf` refuses to remove it). Removing `gnome-shell`, `gnome-session` or `gdm` **breaks your graphical login** (black screen / TTY on boot).
-> - **Calendar reminders:** the rice's `calendar-reminder-daemon` reads your calendars (Google/Exchange/local) through **`evolution-data-server` + GNOME Online Accounts** and feeds reminders to dunst; `gnome-calendar` is the viewer. These are installed on purpose.
+> - **Calendar reminders:** the rice's `calendar-reminder-daemon` reads your calendars (Google/Exchange/local) through **`evolution-data-server` + GNOME Online Accounts** and feeds reminders to dunst (click a reminder to join its Google Meet, Teams or Zoom call); `gnome-calendar` is the viewer. These are installed on purpose.
 >
 > So **don't** run `dnf remove gnome-*` or `dnf group remove`. To slim GNOME down safely, answer **yes** to the installer's optional *"remove optional GNOME apps"* prompt instead — it removes only the safe, unused apps (Software, Maps, Weather, Tour, Tweaks, …) and keeps the login stack, keyring and the calendar backend. A calculator is covered by **qalculate-gtk** (installed in its place).
 

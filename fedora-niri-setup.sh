@@ -6997,6 +6997,8 @@ gi.require_version("ICalGLib", "3.0")
 from gi.repository import EDataServer, ECal, ICalGLib
 
 import json
+import re
+import threading
 import os
 import subprocess
 import sys
@@ -7081,9 +7083,53 @@ def save_notified(notified):
         pass
     return pruned
 
-def notify(summary, location, start_ts):
+# Video-call links, in the order of the event fields they're looked for in.
+MEETING_URL = re.compile(
+    r"https://(?:meet\.google\.com/[a-z]+-[a-z]+-[a-z]+"
+    r"|teams\.microsoft\.com/l/meetup-join/[^\s<>\"]+"
+    r"|teams\.live\.com/meet/[^\s<>\"]+"
+    r"|[\w.-]*zoom\.us/j/[^\s<>\"]+)")
+
+
+def meeting_url(icalcomp):
+    """The event's Google Meet / Teams / Zoom link: Google's conference field
+    first, then location, description and URL."""
+    texts = []
+    prop = icalcomp.get_first_property(ICalGLib.PropertyKind.X_PROPERTY)
+    while prop:
+        if prop.get_x_name() == "X-GOOGLE-CONFERENCE":
+            texts.append(prop.get_value_as_string() or "")
+        prop = icalcomp.get_next_property(ICalGLib.PropertyKind.X_PROPERTY)
+    for kind, get in ((ICalGLib.PropertyKind.LOCATION_PROPERTY, "get_location"),
+                      (ICalGLib.PropertyKind.DESCRIPTION_PROPERTY, "get_description"),
+                      (ICalGLib.PropertyKind.URL_PROPERTY, "get_url")):
+        prop = icalcomp.get_first_property(kind)
+        if prop:
+            texts.append(getattr(prop, get)() or "")
+    for t in texts:
+        m = MEETING_URL.search(t)
+        if m:
+            return m.group(0).rstrip(".,;)>")
+    return None
+
+
+def _join_when_clicked(cmd, url):
+    """notify-send --wait returns the action picked: a left click (dunst's
+    do_action) or "Join meeting" from the middle-click menu opens the call."""
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if r.stdout.strip() in ("default", "join"):
+            subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+    except OSError:
+        pass
+
+
+def notify(summary, location, start_ts, url=None):
     when = time.strftime("%H:%M", time.localtime(start_ts))
     body = when if not location else f"{when} — {location}"
+    if url and location and url in location:
+        body = when
     # -t 0 (explicit infinite expire-time) forces dunst to never
     # auto-dismiss this, independent of urgency - confirmed live: it stays
     # displayed indefinitely with plain -u normal too. Deliberately NOT
@@ -7093,14 +7139,18 @@ def notify(summary, location, start_ts):
     # actually active. dunst has no clickable close button regardless of
     # urgency - dismissal is still just clicking the notification (dunst's
     # own default left-click action), same as any other notification.
-    subprocess.run(
-        [
-            "notify-send", "-a", "Calendar", "-i", "x-office-calendar",
-            "-u", "normal", "-t", "0", "-h", "string:x-dunst-stack-tag:calendar-reminder",
-            summary, body,
-        ],
-        check=False,
-    )
+    cmd = [
+        "notify-send", "-a", "Calendar", "-i", "x-office-calendar",
+        "-u", "normal", "-t", "0", "-h", "string:x-dunst-stack-tag:calendar-reminder",
+    ]
+    if not url:
+        subprocess.run(cmd + [summary, body], check=False)
+        return
+    # A call: clicking the reminder joins it. notify-send waits for the click,
+    # so it runs on a thread of its own and the next reminders aren't held up.
+    body += "\nclick to join"
+    cmd += ["--wait", "-A", "default=Join meeting", "-A", "join=Join meeting", summary, body]
+    threading.Thread(target=_join_when_clicked, args=(cmd, url), daemon=True).start()
 
 def find_due(sources, now):
     due = []
@@ -7141,6 +7191,7 @@ def find_due(sources, now):
                             summary_prop.get_summary() if summary_prop else "(untitled event)",
                             location_prop.get_location() if location_prop else None,
                             start_ts,
+                            meeting_url(icalcomp),
                         ))
             idx += 1
             va = icalcomp.get_next_component(ICalGLib.ComponentKind.VALARM_COMPONENT)
@@ -7167,10 +7218,10 @@ def main():
             now = time.time()
             due = find_due(sources, now)
             fired = False
-            for key, summary, location, start_ts in due:
+            for key, summary, location, start_ts, url in due:
                 if key in notified:
                     continue
-                notify(summary, location, start_ts)
+                notify(summary, location, start_ts, url)
                 notified[key] = now
                 fired = True
             if fired:
