@@ -60,6 +60,12 @@
 # 200k - the 1M side verified live: sessions on this machine peak just
 # under 970k) or, when models change, from a one-line override file:
 #   ~/.config/claude-context/<model>   holding the new window size.
+#
+# `claude-context.sh --percent`: the text is only the share of the context
+# window still left, e.g. "71%" (the Tokyo themes' pill); same tooltip and
+# classes. The heredoc below can't see "$1", so it goes in by environment.
+export CLAUDE_CONTEXT_PERCENT=0
+[ "${1:-}" = "--percent" ] && CLAUDE_CONTEXT_PERCENT=1
 exec python3 - <<'PYEOF'
 import datetime
 import glob
@@ -271,7 +277,12 @@ def age(secs):
     return "%dh" % (secs // 3600)
 
 
+PERCENT = os.environ.get("CLAUDE_CONTEXT_PERCENT") == "1"
+
+
 def emit(text, tooltip, css_class=""):
+    if PERCENT and text.startswith("CC "):
+        text = "-"          # no session / no response yet
     print(json.dumps({"text": text, "tooltip": tooltip, "class": css_class}))
 
 
@@ -391,8 +402,9 @@ if plan and plan[2] < PLAN_FRESH:
 elif hdcap and hdtotal >= 0.8 * hdcap:
     classes.append("halfday")
 
-emit("CC %s %s" % (bar(round(ratio * CELLS), RED if ratio <= 0.10 else GOLD),
-                  fmt(left)),
+emit("%d%%" % round(ratio * 100) if PERCENT else
+     "CC %s %s" % (bar(round(ratio * CELLS), RED if ratio <= 0.10 else GOLD),
+                   fmt(left)),
      "\n".join(filter(None, [
          "Claude Code context",
          "%s used of %s - %s left" % (fmt(used), fmt(window), fmt(left)),

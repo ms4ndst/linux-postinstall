@@ -2877,6 +2877,12 @@ cat > "$BIN/claude-context.sh" <<'RICE_EOF'
 # 200k - the 1M side verified live: sessions on this machine peak just
 # under 970k) or, when models change, from a one-line override file:
 #   ~/.config/claude-context/<model>   holding the new window size.
+#
+# `claude-context.sh --percent`: the text is only the share of the context
+# window still left, e.g. "71%" (the Tokyo themes' pill); same tooltip and
+# classes. The heredoc below can't see "$1", so it goes in by environment.
+export CLAUDE_CONTEXT_PERCENT=0
+[ "${1:-}" = "--percent" ] && CLAUDE_CONTEXT_PERCENT=1
 exec python3 - <<'PYEOF'
 import datetime
 import glob
@@ -3088,7 +3094,12 @@ def age(secs):
     return "%dh" % (secs // 3600)
 
 
+PERCENT = os.environ.get("CLAUDE_CONTEXT_PERCENT") == "1"
+
+
 def emit(text, tooltip, css_class=""):
+    if PERCENT and text.startswith("CC "):
+        text = "-"          # no session / no response yet
     print(json.dumps({"text": text, "tooltip": tooltip, "class": css_class}))
 
 
@@ -3208,8 +3219,9 @@ if plan and plan[2] < PLAN_FRESH:
 elif hdcap and hdtotal >= 0.8 * hdcap:
     classes.append("halfday")
 
-emit("CC %s %s" % (bar(round(ratio * CELLS), RED if ratio <= 0.10 else GOLD),
-                  fmt(left)),
+emit("%d%%" % round(ratio * 100) if PERCENT else
+     "CC %s %s" % (bar(round(ratio * CELLS), RED if ratio <= 0.10 else GOLD),
+                   fmt(left)),
      "\n".join(filter(None, [
          "Claude Code context",
          "%s used of %s - %s left" % (fmt(used), fmt(window), fmt(left)),
@@ -9430,9 +9442,49 @@ TOKYO_THEMES = {
             "WARN": "#f2c12e", "CRIT": "#e0553d",
         },
     },
+    # 秋葉原 Akihabara - Electric Town: the yellow shop signs with red
+    # lettering, a wall of candy-colored arcade/anime pills (山吹 gold,
+    # 若緑 green, 空色 sky, 菖蒲 iris, 桃 peach-pink, 橙 orange) on 紺 navy,
+    # a green LED digital clock and an anime-pink current desktop.
+    "tokyo-akihabara": {
+        "kanji": "秋葉原", "romaji": "ELECTRIC TOWN", "layout": "pills",
+        "palette": {
+            "base": "#14112b", "mantle": "#0d0b1d",
+            "surface0": "#221c45", "surface1": "#30285e", "surface2": "#41377a",
+            "text": "#f3f0ff", "subtext": "#aaa3d6", "accent": "#ff4fa3",
+            "red": "#e60033", "green": "#39ff88", "yellow": "#ffd800",
+            "blue": "#6cc8ff", "cyan": "#5fe3ff", "teal": "#3ad6b0",
+            "orange": "#ff9a3c", "pink": "#ff8fc7", "lavender": "#b48cff",
+            "star_cyan": "#5fe3ff", "star_pink": "#ff4fa3", "star_blue": "#6cc8ff",
+        },
+        "label": "#14112b", "clock_label": "#ffd800",
+        "css": {
+            "PILL_BG": "#221c45", "PILL_FG": "#f3f0ff",
+            "PILL_BORDER": "alpha(#ffffff, 0.18)",
+            "PILL_SHADOW": "0 1px 3px alpha(#000000, 0.5)",
+            "PLACE_BG": "#ffd800", "PLACE_FG": "#e60033", "PLACE_BORDER": "#e60033",
+            "CLOCK_BG": "#0d0b1d", "CLOCK_FG": "#39ff88", "CLOCK_BORDER": "alpha(#39ff88, 0.7)",
+            "WS_FG": "#f3f0ff", "WS_EMPTY": "alpha(#f3f0ff, 0.3)",
+            "WS_ACT_BG": "#ff4fa3", "WS_ACT_FG": "#14112b",
+            "WARN": "#e60033", "CRIT": "#e60033",
+        },
+        # each stat its own arcade color, dark text on top
+        "extra_css": """
+#custom-weather { background: #ffd800; color: #14112b; }
+#custom-claude-context { background: #5fe3ff; color: #14112b; }
+#cpu { background: #7ee081; color: #14112b; }
+#memory { background: #6cc8ff; color: #14112b; }
+#pulseaudio { background: #b48cff; color: #14112b; }
+#network { background: #ff8fc7; color: #14112b; }
+#battery { background: #ff9a3c; color: #14112b; }
+#battery.warning:not(.charging),
+#battery.critical:not(.charging) { background: #e60033; color: #ffffff; }
+#clock { box-shadow: 0 0 5px alpha(#39ff88, 0.45); }
+""",
+    },
 }
 
-TOKYO_STATS = ["custom/weather", "cpu", "memory", "pulseaudio", "network",
+TOKYO_STATS = ["custom/weather", "custom/claude-context", "cpu", "memory", "pulseaudio", "network",
                "battery", "bluetooth", "custom/power-profile",
                "custom/notification-silencing-indicator", "custom/caffeine",
                "custom/update"]
@@ -9499,6 +9551,10 @@ tooltip label {
 #custom-place {
   font-size: 14px;
 }
+#custom-claude-context.critical,
+#custom-claude-context.halfday {
+  color: @@CRIT@@;
+}
 """
 
 TOKYO_CSS_CAPSULES = """
@@ -9534,6 +9590,7 @@ TOKYO_CSS_CAPSULES = """
   color: @@R_FG@@;
 }
 #custom-weather,
+#custom-claude-context,
 #cpu,
 #memory,
 #pulseaudio,
@@ -9565,6 +9622,7 @@ TOKYO_CSS_PILLS = """
 #mpris,
 #clock,
 #custom-weather,
+#custom-claude-context,
 #cpu,
 #memory,
 #pulseaudio,
@@ -9628,7 +9686,9 @@ def tokyo_css(name):
     if "PILL_BG" not in vals:            # capsules: the stats sit on R_BG
         vals.setdefault("WS_EMPTY", vals["WS_FG"])
     layout = TOKYO_CSS_CAPSULES if t["layout"] == "capsules" else TOKYO_CSS_PILLS
-    return _tokyo_fill(TOKYO_CSS_COMMON + layout, vals)
+    # optional per-theme rules (e.g. Akihabara's per-pill colors), last so
+    # they win over the layout's shared pill colors at equal specificity
+    return _tokyo_fill(TOKYO_CSS_COMMON + layout + t.get("extra_css", ""), vals)
 
 
 def tokyo_config(cfg, name):
@@ -9666,14 +9726,30 @@ def tokyo_config(cfg, name):
         net[key] = k("網") + " {essid}"
     net["format-ethernet"] = k("網") + " 有線"
     net["format-disconnected"] = k("網") + " 切断"
-    net["max-length"] = 22
+    # No max-length: it makes the label ellipsizable, and in the pill row
+    # GTK then hands it its MINIMUM width - the network name showed as a bare
+    # "…" however much room the bar had (verified A/B in a headless render).
+    net.pop("max-length", None)
     bat = cfg.setdefault("battery", {})
     for key in ("format", "format-discharging"):
         bat[key] = k("電") + " {capacity}%"
     bat["format-charging"] = k("電") + " 充 {capacity}%"
     bat["format-plugged"] = k("電") + " {capacity}%"
     bat["format-full"] = k("電") + " 満"
-    cfg.setdefault("mpris", {})["max-length"] = 26
+    # mpris shortens its own text (dynamic-len) - not max-length, which would
+    # collapse the pill to "…" like the network name (see below)
+    mp = cfg.setdefault("mpris", {})
+    mp.pop("max-length", None)
+    mp["dynamic-len"] = 26
+    # Claude Code: share of the live session's context window still left
+    # (claude-context.sh --percent; tooltip has the token details)
+    cfg["custom/claude-context"] = {
+        "exec": "~/.local/bin/claude-context.sh --percent",
+        "return-type": "json",
+        "interval": 10,
+        "format": k("残") + " {}",
+        "tooltip": True,
+    }
     for wk in ("sway/workspaces", "niri/workspaces"):
         if isinstance(cfg.get(wk), dict):
             cfg[wk]["persistent-workspaces"] = {"*": 5}
@@ -9688,9 +9764,13 @@ def tokyo_config(cfg, name):
         cfg["modules-center"] = [ws]
         cfg["modules-right"] = ["group/tk-right", "tray"]
     else:
+        # No modules-center: with a centre box GTK keeps it exactly centred
+        # and caps each side at half the remaining width, which squeezed the
+        # long row of right-hand pills (the network name shrank to "…").
+        # The clock leads the right-hand row instead.
         cfg["modules-left"] = ["custom/place", ws, "mpris"]
-        cfg["modules-center"] = ["clock"]
-        cfg["modules-right"] = list(TOKYO_STATS) + ["tray"]
+        cfg.pop("modules-center", None)
+        cfg["modules-right"] = ["clock"] + list(TOKYO_STATS) + ["tray"]
     cfg["margin-top"] = 0
     cfg["margin-left"] = 0
     cfg["margin-right"] = 0
