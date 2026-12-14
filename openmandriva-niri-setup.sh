@@ -81,6 +81,16 @@ case "$reply" in
 esac
 unset reply
 
+# Optional: Hayabune, a Gmail + Google Calendar client in this rice's look
+# (github.com/ms4ndst/hayabune). Installed near the end; themed by
+# app-theme-sync.sh like the other self-colored apps.
+INSTALL_HAYABUNE=0
+read -r -p 'Install Hayabune, a Gmail + Google Calendar client (github.com/ms4ndst/hayabune)? [y/N] ' reply || true
+case "$reply" in
+  [yY]|[yY][eE][sS]) INSTALL_HAYABUNE=1 ;;
+esac
+unset reply
+
 # ----------------------------------------------------------------------------
 # 0. Safety net: snapper snapshot of / before touching anything
 # ----------------------------------------------------------------------------
@@ -10880,6 +10890,29 @@ else
       warn "Greenshot build failed - the Print key falls back to grim/satty. Retry: git clone https://github.com/ms4ndst/greenshot_for_linux && cd greenshot_for_linux && bash packaging/install.sh"
     fi
     rm -rf "$__gs_d"
+  fi
+fi
+
+# Hayabune (Gmail + Google Calendar, github.com/ms4ndst/hayabune) - optional,
+# asked at the start. A git clone in ~/.local/share/hayabune: the launcher runs
+# from it, so re-running this (or `git pull` there) updates it. Its install.sh
+# adds the deps, ~/.local/bin/hayabune and the app-menu entry, and runs
+# app-theme-sync.sh so it opens in the desktop theme. Google sign-in goes
+# through GNOME Online Accounts; Hayabune's first screen opens it.
+if [ "${INSTALL_HAYABUNE:-0}" = "1" ]; then
+  HB_DIR="$HOME/.local/share/hayabune"
+  if [ -d "$HB_DIR/.git" ]; then
+    log "Updating Hayabune..."
+    git -C "$HB_DIR" pull -q --ff-only >/dev/null 2>&1 \
+      || warn "Updating Hayabune failed (network issue?) - keeping the installed version."
+  else
+    log "Installing Hayabune (Gmail + Google Calendar)..."
+    git clone -q --depth 1 https://github.com/ms4ndst/hayabune "$HB_DIR" >/dev/null 2>&1 || true
+  fi
+  if [ -f "$HB_DIR/install.sh" ] && ( cd "$HB_DIR" && bash install.sh ) >/dev/null 2>&1; then
+    log "Hayabune installed - open it from the app menu and sign in with Google."
+  else
+    warn "Hayabune install failed. Retry: git clone https://github.com/ms4ndst/hayabune ~/.local/share/hayabune && ~/.local/share/hayabune/install.sh"
   fi
 fi
 

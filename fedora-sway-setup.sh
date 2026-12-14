@@ -80,6 +80,16 @@ case "$reply" in
 esac
 unset reply
 
+# Optional: Hayabune, a Gmail + Google Calendar client in this rice's look
+# (github.com/ms4ndst/hayabune). Installed near the end; themed by
+# app-theme-sync.sh like the other self-colored apps.
+INSTALL_HAYABUNE=0
+read -r -p 'Install Hayabune, a Gmail + Google Calendar client (github.com/ms4ndst/hayabune)? [y/N] ' reply || true
+case "$reply" in
+  [yY]|[yY][eE][sS]) INSTALL_HAYABUNE=1 ;;
+esac
+unset reply
+
 # Remove stale i3-only bar scripts from a previous i3-rice install so the
 # Wayland switcher/app-menu can never invoke polybar (which cannot use
 # layer-shell and floats as a broken window on sway), and stop any X11
@@ -9661,6 +9671,29 @@ exit 0
 EOF
 chmod +x "$BIN/app-theme-sync.sh"
 "$BIN/app-theme-sync.sh" || true
+
+# Hayabune (Gmail + Google Calendar, github.com/ms4ndst/hayabune) - optional,
+# asked at the start. A git clone in ~/.local/share/hayabune: the launcher runs
+# from it, so re-running this (or `git pull` there) updates it. Its install.sh
+# adds the deps, ~/.local/bin/hayabune and the app-menu entry, and runs
+# app-theme-sync.sh so it opens in the desktop theme. Google sign-in goes
+# through GNOME Online Accounts; Hayabune's first screen opens it.
+if [ "${INSTALL_HAYABUNE:-0}" = "1" ]; then
+  HB_DIR="$HOME/.local/share/hayabune"
+  if [ -d "$HB_DIR/.git" ]; then
+    log "Updating Hayabune..."
+    git -C "$HB_DIR" pull -q --ff-only >/dev/null 2>&1 \
+      || warn "Updating Hayabune failed (network issue?) - keeping the installed version."
+  else
+    log "Installing Hayabune (Gmail + Google Calendar)..."
+    git clone -q --depth 1 https://github.com/ms4ndst/hayabune "$HB_DIR" >/dev/null 2>&1 || true
+  fi
+  if [ -f "$HB_DIR/install.sh" ] && ( cd "$HB_DIR" && bash install.sh ) >/dev/null 2>&1; then
+    log "Hayabune installed - open it from the app menu and sign in with Google."
+  else
+    warn "Hayabune install failed. Retry: git clone https://github.com/ms4ndst/hayabune ~/.local/share/hayabune && ~/.local/share/hayabune/install.sh"
+  fi
+fi
 
 # ----------------------------------------------------------------------------
 # 11c2. Cursor theme switcher (Mod+alt+space -> Cursor Theme) - switches
