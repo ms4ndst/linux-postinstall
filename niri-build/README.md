@@ -102,7 +102,7 @@ the long tail — app-menu, powermenu, wifi toggle/menu, caffeine/DND, OSD
 volume/brightness, notification center, screensaver (+ text setter), the
 calendar reminder daemon, battwatch, fix-mx-scroll, cursor/icon theme switchers,
 cliamp + Strata installs, the Jabra/HP hardware tweaks, the GTK/Neovim/VS Code
-theme generators, and `app-theme-sync.sh` (retints cliamp/Vibe/Strata from the
+theme generators, and `app-theme-sync.sh` (retints cliamp/Vibe/Strata/Hayabune from the
 niri focus-ring + kitty palette).
 
 Deliberately dropped (X11/i3-only, or replaced natively): the `polybar-*` widget

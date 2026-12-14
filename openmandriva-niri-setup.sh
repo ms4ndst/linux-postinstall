@@ -1245,6 +1245,8 @@ cat > "$BIN/app-theme-sync.sh" <<'RICE_EOF'
 #     reaches it too, even mid-session. light vs dark from the background.
 #   - Strata (Mod+E file manager): a custom theme in its own TOML format
 #     (~/.config/strata/themes/rice.toml), live-reloaded by the app.
+#   - Hayabune (Gmail + Calendar client): a theme file of plain color
+#     tokens (~/.config/hayabune/themes/rice.toml), live-reloaded by the app.
 KITTY_CURRENT="$HOME/.config/kitty/current.conf"
 BORDERS_CURRENT="$HOME/.config/niri/themes/current.kdl"
 [ -f "$KITTY_CURRENT" ] || exit 0
@@ -1325,6 +1327,45 @@ TOML
   # upstream Preferences schema).
   set_toml_key "$HOME/.config/strata/settings.toml" mode theme
   set_toml_key "$HOME/.config/strata/settings.toml" theme rice
+fi
+
+if command -v hayabune >/dev/null 2>&1 || [ -d "$HOME/.config/hayabune" ]; then
+  # Hayabune reads plain color tokens from themes/<name>.toml and watches the
+  # file, so a running window recolors on the switch. Same token mapping as
+  # Strata: kitty's background/color0/color8 are base/surface1/surface2, the
+  # accent is the niri focus ring. theme = "rice" is only set when the user
+  # hasn't picked a theme themselves; without this file Hayabune uses its
+  # own built-in theme.
+  hb_mix() {
+    local ar=$((16#${1:1:2})) ag=$((16#${1:3:2})) ab=$((16#${1:5:2}))
+    local br=$((16#${2:1:2})) bg2=$((16#${2:3:2})) bb=$((16#${2:5:2})) t="$3"
+    printf '#%02x%02x%02x' $(( (ar * (100 - t) + br * t) / 100 )) \
+      $(( (ag * (100 - t) + bg2 * t) / 100 )) $(( (ab * (100 - t) + bb * t) / 100 ))
+  }
+  hb_bg="$(hex "$(kc background)" '#1e1e2e')"
+  hb_c0="$(hex "$(kc color0)" '#45475a')"
+  hb_c8="$(hex "$(kc color8)" '#585b70')"
+  mkdir -p "$HOME/.config/hayabune/themes"
+  cat > "$HOME/.config/hayabune/themes/rice.toml.tmp" <<TOML
+# Written by ~/.local/bin/app-theme-sync.sh from the active desktop theme
+base = "$hb_bg"
+mantle = "$(hb_mix "$hb_bg" '#000000' 25)"
+surface = "$(hb_mix "$hb_bg" "$hb_c0" 50)"
+overlay = "$hb_c8"
+text = "$fg"
+subtext = "$(hex "$(kc color15)" "$fg")"
+accent = "$accent"
+red = "$(hex "$(kc color1)" '#f38ba8')"
+green = "$(hex "$(kc color2)" '#a6e3a1')"
+yellow = "$(hex "$(kc color3)" '#f9e2af')"
+blue = "$(hex "$(kc color4)" '#89b4fa')"
+magenta = "$(hex "$(kc color5)" '#f5c2e7')"
+cyan = "$(hex "$(kc color6)" '#94e2d5')"
+TOML
+  # rename into place so the app never reads a half-written file
+  mv -f "$HOME/.config/hayabune/themes/rice.toml.tmp" "$HOME/.config/hayabune/themes/rice.toml"
+  grep -q '^theme[[:space:]]*=' "$HOME/.config/hayabune/config.toml" 2>/dev/null \
+    || set_toml_key "$HOME/.config/hayabune/config.toml" theme rice
 fi
 
 if command -v ttt >/dev/null 2>&1; then
