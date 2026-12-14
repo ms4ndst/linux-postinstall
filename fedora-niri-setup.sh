@@ -422,6 +422,10 @@ spawn-sh-at-startup "pgrep -x gammastep >/dev/null || gammastep"
 spawn-at-startup "/usr/libexec/lxqt-policykit-agent"
 spawn-sh-at-startup "~/.local/bin/calendar-reminder-daemon-launch.sh"
 spawn-sh-at-startup "~/.local/bin/battwatch.sh"
+// Hayabune (the optional Gmail + Calendar app) starts hidden, so new-mail
+// notifications and the bar module work from login. Does nothing unless it's
+// installed and signed in, with "when closed" left at "keep running".
+spawn-sh-at-startup "[ -x ~/.local/bin/hayabune ] && ~/.local/bin/hayabune --background"
 // Autostart desktop entries (XDG ~/.config/autostart), niri-tagged.
 spawn-sh-at-startup "command -v dex-autostart >/dev/null && dex-autostart -a -e niri"
 // Idle + lock: swayidle works on niri (wayland idle protocol). Screensaver +
@@ -8346,8 +8350,10 @@ padding = 12
 horizontal_padding = 12
 separator_color = "{surface1}"
 mouse_left_click = do_action, close_current
-mouse_middle_click = do_action, close_all
+# middle click: the notification's actions (Hayabune: archive, mark read) in rofi
+mouse_middle_click = context, close_current
 mouse_right_click = close_all
+dmenu = /usr/bin/rofi -dmenu -i -p actions
 
 [urgency_low]
 background = "{base}"

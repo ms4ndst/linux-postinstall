@@ -1129,8 +1129,10 @@ padding = 12
 horizontal_padding = 12
 separator_color = "{surface1}"
 mouse_left_click = do_action, close_current
-mouse_middle_click = do_action, close_all
+# middle click: the notification's actions (Hayabune: archive, mark read) in rofi
+mouse_middle_click = context, close_current
 mouse_right_click = close_all
+dmenu = /usr/bin/rofi -dmenu -i -p actions
 
 [urgency_low]
 background = "{base}"
