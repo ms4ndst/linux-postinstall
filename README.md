@@ -94,6 +94,7 @@ There are also standalone i3+Catppuccin rice scripts — the predecessors of the
   - [🛟 Rollback Safety Net](#-rollback-safety-net)
   - [⚠️ i3 Script Known Limitations & Caveats](#️-i3-script-known-limitations--caveats)
 - [🪟 Rice popup windows](#-rice-popup-windows)
+- [🗼 Tokyo bar themes](#-tokyo-bar-themes)
 - [🧭 Rice App Menu (Mod+Alt+Space)](#-rice-app-menu-modaltspace)
 - [📜 License](#-license)
 - [🙏 Acknowledgments](#-acknowledgments)
@@ -1462,6 +1463,95 @@ The previews are pictures rendered in advance with demo data, not live bars: the
 <summary>Keybinding cheat sheet (<code>Mod+i</code>, all three rices)</summary>
 
 <img src="screenshots/popup-keybindings.png" alt="Keybinding cheat sheet for the niri rice" width="560">
+
+</details>
+
+---
+
+# 🗼 Tokyo bar themes
+
+Nine of this rice's own desktop themes (niri and Sway), each named after a place in Tokyo. They label the bar in Japanese; this is what the characters mean. Pick one in App Menu → Desktop Theme, under **Custom**.
+
+### The place sign
+
+The sign at the far left is the place's name. Click it to open the theme picker.
+
+| Theme | Sign | Read as | Literally | The theme shows |
+|---|---|---|---|---|
+| `tokyo-shibuya` | 渋谷 | Shibuya | astringent valley | The scramble crossing at night, under the giant screens |
+| `tokyo-shinjuku` | 新宿 | Shinjuku | new post town | The neon of Kabukicho, its nightlife district (the small text on the bar) |
+| `tokyo-asakusa` | 雷門 | Kaminarimon | thunder gate | The big red gate in Asakusa with its paper lantern |
+| `tokyo-nakameguro` | 中目黒 | Nakameguro | middle Meguro (Meguro = black eyes) | Cherry blossom (*sakura*) along the Meguro River |
+| `tokyo-ueno` | 上野 | Ueno | upper field | Ueno Park and the lotus flowers of Shinobazu Pond |
+| `tokyo-yanaka-ginza` | 谷中銀座 | Yanaka Ginza | Yanaka (in the valley) + Ginza (silver guild, now a common name for shopping streets) | An old shopping street at sunset, with one of the neighbourhood's cats |
+| `tokyo-ryogoku` | 両国 | Ryōgoku | both provinces | Sumo at the Kokugikan arena, and fireworks over the Sumida River |
+| `tokyo-yoyogi` | 代々木 | Yoyogi | trees of many generations | The forest around the Meiji Jingu shrine |
+| `tokyo-akihabara` | 秋葉原 | Akihabara | field of autumn leaves | Electric Town: yellow shop signs, arcades and anime |
+
+The literal meanings are those of the characters. Place names are often older than their spelling, so they don't always explain where a name comes from.
+
+### The labels
+
+Most labels are one character, usually short for a longer word.
+
+| Label | Meaning | Short for | On the bar |
+|---|---|---|---|
+| 時 | time, hour | 時刻 *jikoku*, time of day | Clock. Click for the date |
+| 便 | mail, delivery | 郵便 *yūbin*, mail | Hayabune: unread mail and the next meeting |
+| 用 | use | 使用 *shiyō*, usage | Claude plan usage: 5-hour · 7-day |
+| 算 | calculate | 計算 *keisan*, calculation | CPU load |
+| 記 | record, write down | 記憶 *kioku*, memory | Memory in use |
+| 音 | sound | 音量 *onryō*, volume | Volume |
+| 網 | net | 通信網 *tsūshinmō*, communications network | Network name |
+| 電 | electricity | 電池 *denchi*, battery | Battery level |
+
+Some of them change with the state:
+
+| Text | Read as | Meaning |
+|---|---|---|
+| 音 消音 | *shōon* | Sound is muted |
+| 網 有線 | *yūsen* | Wired connection |
+| 網 切断 | *setsudan* | Disconnected |
+| 電 充 | *jū*, from 充電 *jūden* | Charging |
+| 電 満 | *man*, from 満充電 *manjūden* | Fully charged |
+
+The date you get by clicking the clock uses 年 (year), 月 (month) and 日 (day): 2026年12月15日 is 15 December 2026.
+
+### The desktop numbers
+
+| 一 | 二 | 三 | 四 | 五 | 六 | 七 | 八 | 九 | 十 |
+|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+
+<details>
+<summary>Pictures of all nine bars</summary>
+
+`tokyo-shibuya`<br>
+<img src="waybar-previews/tokyo-shibuya.png" alt="The tokyo-shibuya bar" width="852">
+
+`tokyo-shinjuku`<br>
+<img src="waybar-previews/tokyo-shinjuku.png" alt="The tokyo-shinjuku bar" width="852">
+
+`tokyo-asakusa`<br>
+<img src="waybar-previews/tokyo-asakusa.png" alt="The tokyo-asakusa bar" width="852">
+
+`tokyo-nakameguro`<br>
+<img src="waybar-previews/tokyo-nakameguro.png" alt="The tokyo-nakameguro bar" width="852">
+
+`tokyo-ueno`<br>
+<img src="waybar-previews/tokyo-ueno.png" alt="The tokyo-ueno bar" width="852">
+
+`tokyo-yanaka-ginza`<br>
+<img src="waybar-previews/tokyo-yanaka-ginza.png" alt="The tokyo-yanaka-ginza bar" width="852">
+
+`tokyo-ryogoku`<br>
+<img src="waybar-previews/tokyo-ryogoku.png" alt="The tokyo-ryogoku bar" width="852">
+
+`tokyo-yoyogi`<br>
+<img src="waybar-previews/tokyo-yoyogi.png" alt="The tokyo-yoyogi bar" width="852">
+
+`tokyo-akihabara`<br>
+<img src="waybar-previews/tokyo-akihabara.png" alt="The tokyo-akihabara bar" width="852">
 
 </details>
 
