@@ -2,7 +2,8 @@
 # Idle management for the Sway rice via swayidle. Timings:
 #   - screensaver after SS_MIN minutes idle, then the lock when it is dismissed
 #     or a minute later (lock.sh --idle)
-#   - power the displays off 30min after that; power back on when activity resumes
+#   - power the displays off after OFF_MIN minutes idle (default: 30min after
+#     the screensaver); power back on when activity resumes
 #   - before sleep: lock first so resume lands on the lock screen
 # SS_MIN is read from ~/.config/rice/screensaver-timeout (a single integer, in
 # minutes; 0 = never auto-lock). Default 20 when the file is missing/empty.
@@ -22,6 +23,17 @@ SS_MIN=20
 if [ -r "$CONF" ]; then
   v=$(tr -dc '0-9' < "$CONF" | head -c 4)
   [ -n "$v" ] && SS_MIN=$((10#$v))
+fi
+
+# --- display power-off timeout (minutes of idle; 0 = never) ---
+# ~/.config/rice/display-off-timeout, set from the App Menu ("Set Display Off
+# Timeout" = set-screensaver-timeout.sh --display). No file = 30 min after the
+# screensaver (50 min when the screensaver is off).
+OFF_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/rice/display-off-timeout"
+if [ "$SS_MIN" -gt 0 ]; then OFF_MIN=$((SS_MIN + 30)); else OFF_MIN=50; fi
+if [ -r "$OFF_CONF" ]; then
+  v=$(tr -dc '0-9' < "$OFF_CONF" | head -c 4)
+  [ -n "$v" ] && OFF_MIN=$((10#$v))
 fi
 
 # --- keyboard backlight idle timeout (seconds; 0 = never) ---
@@ -85,12 +97,11 @@ for _ in 1 2 3 4 5; do pgrep -x swayidle >/dev/null 2>&1 || break; sleep 0.1; do
 args=( -w )
 if [ "$SS_MIN" -gt 0 ]; then
   args+=( timeout "$((SS_MIN * 60))" "$HOME/.local/bin/lock.sh --idle &" )
-  off=$(( (SS_MIN + 30) * 60 ))
-else
-  off=3000
 fi
-args+=( timeout "$off" 'swaymsg "output * power off"' \
-          resume 'swaymsg "output * power on"' )
+if [ "$OFF_MIN" -gt 0 ]; then
+  args+=( timeout "$((OFF_MIN * 60))" 'swaymsg "output * power off"' \
+            resume 'swaymsg "output * power on"' )
+fi
 if [ "$KBD_SW" -eq 1 ]; then
   args+=( timeout "$KBD_SECS" "brightnessctl -q -d '*kbd_backlight*' -s set 0" \
           resume "brightnessctl -q -d '*kbd_backlight*' -r" )
