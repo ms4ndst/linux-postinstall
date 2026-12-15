@@ -1394,11 +1394,11 @@ def adapt_config(cfg, name):
             _disk["format-" + _st] = "DISK %s {percentage_used}%%" % _dbar(_i + 1, _ORANGE)
         cfg["disk"] = _disk
 
-        # 3f2d. v2.1-2 (user request): add a Claude Code context meter in
-        #       front of MEM - "CC <fill bar> <tokens-left>" - backed by
-        #       ~/.local/bin/claude-context.sh (reads Claude Code's own
-        #       session transcripts, so the number follows the live
-        #       session; bar/colour logic lives in that script) - and
+        # 3f2d. v2.1-2 (user request): add a Claude plan usage meter in
+        #       front of MEM - "CC <fill bar> 58% · 86%" (5-hour · 7-day
+        #       limits used) - backed by ~/.local/bin/claude-context.sh
+        #       (reads Claude Desktop's usage samples; bar/colour logic
+        #       lives in that script) - and
         #       narrow this theme's cpu/mem/vol meters from 10 to 6 cells
         #       so the row keeps its width with the extra widget. Same
         #       inline-Pango-colour cell style as 3f2c's disk bar.
@@ -2140,9 +2140,9 @@ THEME_CSS_PATCHES = {
     # this colours the "DISK"/"%" label orange too so the whole widget reads orange.
     # Appended last, so it wins over the universal `window#waybar #disk { @TEXT@ }`.
     # The custom/claude-context meter (3f2d) follows the same treatment: its "CC"
-    # label gold to match its own bar glyphs, rose-pine love red once the live
-    # session's context is exhausted enough that the script flags .critical,
-    # or once >= 80% of the configured half-day cap is used (.halfday).
+    # label gold to match its own bar glyphs, rose-pine love red once
+    # either plan limit is >= 90% used (.critical) or the 5-hour one is
+    # >= 80% used (.halfday).
     "v2.1-2": (
         "/* --- appended by this rice's installer: v2.1-2 meter labels --- */\n"
         "window#waybar #disk {\n"
@@ -2937,13 +2937,13 @@ def tokyo_config(cfg, name):
     mp = cfg.setdefault("mpris", {})
     mp.pop("max-length", None)
     mp["dynamic-len"] = 26
-    # Claude Code: share of the live session's context window still left
-    # (claude-context.sh --percent; tooltip has the token details)
+    # Claude: plan limits used, 5-hour · 7-day (claude-context.sh --percent;
+    # the tooltip adds the live session's context window)
     cfg["custom/claude-context"] = {
         "exec": "~/.local/bin/claude-context.sh --percent",
         "return-type": "json",
         "interval": 10,
-        "format": k("残") + " {}",
+        "format": k("用") + " {}",
         "tooltip": True,
     }
     # Hayabune: 便 (mail) pill, plain text - the kanji is the label
@@ -7235,71 +7235,45 @@ sed -i "s/@@ICO_BELL@@/$ICO_BELL/" "$BIN/dnd-indicator.sh"
 log "Writing Claude Code context meter backend..."
 cat > "$BIN/claude-context.sh" <<'EOF'
 #!/usr/bin/env bash
-# Waybar custom/claude-context backend: how many context tokens the
-# CURRENT Claude Code session still has left. Claude Code appends a
-# usage record to its transcript jsonl with every response, so "the
-# current session" = the transcript with the NEWEST usage record among
-# the most recently modified ~/.claude/projects/<project>/<uuid>.jsonl
-# (mtime alone is not enough: the session picker/resume preview
-# touches old transcripts without appending records, which would oust
-# the live session for a stale one). The widget polls it
-# (waybar "interval" below) and re-reads only the tail of the file, so
-# the number is fresh without rescanning anything.
+# Waybar custom/claude-context backend: how much of the Claude PLAN limits
+# is used - the same two percentages as Settings > Usage: the 5-hour
+# session window and the 7-day window, e.g. "58% · 86%".
 #
-# Output: "CC <6-cell fill bar of the LEFT fraction> <tokens-left>" in
-# the v2.1-2 meters' style (10pt bar glyphs, gold filled / muted empty,
-# rose-pine love red once under 10% is left, same colours as the DISK
-# meter label). The widget also gets waybar class "halfday" (styled
-# the same red by the theme's CSS) once >= 80% of the configured
-# half-day cap is used - the "breaking point" warning. Tooltip: used/context window, model, project, idle time,
-# PLUS the rolling-7-day account-wide usage ("week (7d)") with
-# used/left when a cap is configured.
+# Source: Claude Desktop polls the server every ~15 min into
+# ~/.config/Claude/plan-usage-history.json ("fh" = five-hour window, "sd" =
+# seven days). It is the only local source with the real numbers (chat,
+# Cowork and Claude Code together), and it only updates while the desktop
+# app runs, so:
+#   - a sample older than 45 min is marked with "~" ("~58% · ~86%");
+#   - a window that must have reset since the sample shows "–" (5 h old for
+#     the session window; past the weekly reset for the 7-day one, see
+#     week-anchor below).
 #
-#   weekly cap:  the plan's real weekly limit lives server-side (shown
-#                by Claude Code's own /usage) and is not written to
-#                disk - so the cap here is a one-line override file:
-#                echo 2040000000 > ~/.config/claude-context/weekly-limit
-#                (tokens per week; leave it out to only see the
-#                measured usage). The measured side sums every
-#                transcript's usage (cache reads included, "fresh" =
-#                input + cache writes + output) account-wide, and is
-#                cached in ~/.cache/claude-context/weekly.json with a
-#                1h TTL so the 10s poll doesn't rescan 350 MB.
-#   week window: matches the plan's reset day when configured:
-#                echo "wednesday 06:00" > ~/.config/claude-context/week-anchor
-#                (any weekday prefix + HH:MM, local time). Without the
-#                file the window is a rolling last-7-days instead.
-#   half-day:   the half-day quota Claude Code shows in /usage also
-#                lives server-side, so the tooltip's "half-day" line
-#                is transcript-measured since the most recent reset
-#                moment - 06:00 and 11:40 by default, override with
-#                echo "06:00 11:40" > ~/.config/claude-context/halfday-anchors
-#                and the cap with
-#                echo <tokens> > ~/.config/claude-context/halfday-limit
-#                (cached in ~/.cache/claude-context/halfday.json, 10min
-#                TTL; transcript sums approximate Anthropic's own
-#                accounting, so the % may drift a little from /usage).
-#   plan (server): Claude Desktop polls the account-wide usage
-#                percentages every 15 min into
-#                ~/.config/Claude/plan-usage-history.json ("fh" =
-#                five-hour window, "sd" = seven days) - the only
-#                local source that includes web/desktop CHAT usage,
-#                which never touches the CLI transcripts. Its "plan"
-#                tooltip line shows those numbers with the sample
-#                age, and the red halfday class prefers a fresh
-#                (<45 min) server sample over the transcript
-#                estimate. Needs the desktop app running to stay
-#                fresh.
+# Output: "CC <6-cell bar of the USED 5-hour window> 58% · 86%" in the
+# v2.1-2 meters' style (10pt bar glyphs, gold filled / muted empty, red when
+# a limit is close). With --percent: only "58% · 86%" (the Tokyo themes'
+# pill). Classes, styled red by the theme's CSS, from a fresh sample only:
+#   halfday   5-hour window >= 80% used
+#   critical  either window >= 90% used
 #
-# The context window itself is not in the transcript either, so it is
-# taken from a model map (claude-opus-* => 1M, claude-sonnet-*/haiku =>
-# 200k - the 1M side verified live: sessions on this machine peak just
-# under 970k) or, when models change, from a one-line override file:
-#   ~/.config/claude-context/<model>   holding the new window size.
+# Tooltip: both windows with the sample's age, then the context window of
+# the current Claude Code session. "The current session" = the transcript
+# with the NEWEST usage record among the most recently modified
+# ~/.claude/projects/<project>/<uuid>.jsonl (mtime alone is not enough: the
+# session picker touches old transcripts without appending records).
 #
-# `claude-context.sh --percent`: the text is only the share of the context
-# window still left, e.g. "71%" (the Tokyo themes' pill); same tooltip and
-# classes. The heredoc below can't see "$1", so it goes in by environment.
+# Without any server sample (no Claude Desktop) the bar shows "-" and the
+# tooltip falls back to token counts summed from this machine's Claude Code
+# transcripts. Those are estimates: they miss chat and Cowork, and the caps
+# are guesses. Optional one-line files in ~/.config/claude-context/:
+#   week-anchor      "wednesday 06:00" - the weekly reset, local time (also
+#                    used for the server sample; default: rolling 7 days)
+#   halfday-anchors  "06:00 11:40"     - fallback half-day reset moments
+#   weekly-limit, halfday-limit        - fallback token caps
+#   <model>                            - context window size of that model,
+#                    when the built-in map (opus 1M, others 200k) is wrong
+#
+# The heredoc below can't see "$1", so it goes in by environment.
 export CLAUDE_CONTEXT_PERCENT=0
 [ "${1:-}" = "--percent" ] && CLAUDE_CONTEXT_PERCENT=1
 exec python3 - <<'PYEOF'
@@ -7324,7 +7298,8 @@ WEEK_CACHE = os.path.expanduser("~/.cache/claude-context/weekly.json")
 HALFDAY_CACHE = os.path.expanduser("~/.cache/claude-context/halfday.json")
 HALFDAY_ANCHORS = "06:00 11:40"
 PLAN_CACHE = os.path.expanduser("~/.config/Claude/plan-usage-history.json")
-PLAN_FRESH = 2700  # a server sample counts for the red class this long
+PLAN_FRESH = 2700  # older server samples are marked "~" and never turn red
+FIVE_HOURS = 5 * 3600
 _WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday",
              "saturday", "sunday")
 
@@ -7476,10 +7451,9 @@ def window_totals(label, cutoff_local, cache_path, ttl):
 
 
 def plan_usage():
-    """(fh_pct, sd_pct, sample age secs) from Claude Desktop's
-    plan-usage-history.json: the desktop app polls the server every
-    15 min and stores the account-wide usage percentages - the only
-    local source that includes web/desktop chat usage."""
+    """(fh_pct, sd_pct, sample age secs) from Claude Desktop's newest
+    sample, or None. A percentage is None when its window must have
+    reset since the sample was taken."""
     try:
         with open(PLAN_CACHE) as f:
             samples = json.load(f).get("samples") or []
@@ -7489,10 +7463,16 @@ def plan_usage():
         u = s.get("u") or {}
         if u.get("fh") is None or u.get("sd") is None:
             return None
-        return (int(u["fh"]), int(u["sd"]),
-                max(0, time.time() - s["t"] / 1000.0))
-    except (OSError, ValueError, KeyError, TypeError):
+        taken = s["t"] / 1000.0
+        fh, sd = int(u["fh"]), int(u["sd"])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
+    secs = max(0, time.time() - taken)
+    if secs >= FIVE_HOURS:
+        fh = None
+    if taken < week_window()[1].timestamp():
+        sd = None
+    return fh, sd, secs
 
 
 def fmt(n):
@@ -7516,9 +7496,9 @@ def age(secs):
 PERCENT = os.environ.get("CLAUDE_CONTEXT_PERCENT") == "1"
 
 
-def emit(text, tooltip, css_class=""):
-    if PERCENT and text.startswith("CC "):
-        text = "-"          # no session / no response yet
+def emit(filled, colour, text, tooltip, css_class=""):
+    if not PERCENT:
+        text = "CC %s %s" % (bar(filled, colour), text)
     print(json.dumps({"text": text, "tooltip": tooltip, "class": css_class}))
 
 
@@ -7563,91 +7543,89 @@ def last_usage(path):
     return "", 0, ""
 
 
-sessions = sorted(glob.glob(os.path.expanduser("~/.claude/projects/*/*.jsonl")),
-                 key=lambda p: os.path.getmtime(p), reverse=True)
-if not sessions:
-    emit("CC " + bar(0, MUTED) + " -",
-         "Claude Code: no sessions found on this machine")
-    raise SystemExit
-# Newest usage record wins among the most recently modified files:
-# a merely-touched old transcript must not displace the live session.
-model, used, rec_ts, path = "", 0, "", None
-for cand in sessions[:8]:
-    m, u, ts = last_usage(cand)
-    if m and ts > rec_ts:
-        model, used, rec_ts, path = m, u, ts, cand
-if not model:
-    emit("CC " + bar(0, MUTED) + " -",
-         "Claude Code: session found but no response yet")
-    raise SystemExit
+def session_lines():
+    """Tooltip lines about the current Claude Code session's context."""
+    def mtime(p):
+        try:
+            return os.path.getmtime(p)
+        except OSError:
+            return 0
+    # Newest usage record wins among the most recently modified files:
+    # a merely-touched old transcript must not displace the live session.
+    model, used, rec_ts, path = "", 0, "", None
+    for cand in sorted(glob.glob(os.path.expanduser(
+            "~/.claude/projects/*/*.jsonl")), key=mtime, reverse=True)[:8]:
+        try:
+            m, u, ts = last_usage(cand)
+        except OSError:
+            continue
+        if m and ts > rec_ts:
+            model, used, rec_ts, path = m, u, ts, cand
+    if not model:
+        return ["Claude Code: no session with a response yet"]
+    window = window_for(model)
+    left = max(0, window - used)
+    project = os.path.basename(os.path.dirname(path)).lstrip("-")
+    # Idle time from the usage record itself: a picker-touch would make
+    # the file look minutes fresh while the record is weeks old.
+    try:
+        mt = datetime.datetime.fromisoformat(
+            rec_ts.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        mt = mtime(path)
+    return ["Claude Code context: %d%% left" % round(100.0 * left / window),
+            "%s used of %s - %s left" % (fmt(used), fmt(window), fmt(left)),
+            "model: %s" % model,
+            "%s - idle %s" % (project, age(max(0, time.time() - mt)))]
 
-window = window_for(model)
-left = max(0, window - used)
-ratio = left / float(window)
-project = os.path.basename(os.path.dirname(path)).lstrip("-")
-# Idle time from the usage record itself: a picker-touch would make
-# the file look minutes fresh while the record is weeks old.
-try:
-    mt = datetime.datetime.fromisoformat(
-        rec_ts.replace("Z", "+00:00")).timestamp()
-except ValueError:
-    mt = os.path.getmtime(path)
 
-wlabel, wtotal, wfresh = window_totals(*(week_window() + (WEEK_CACHE,
-                                                          WEEK_TTL)))
-cap = cap_from("weekly-limit")
-if cap:
-    wleft = max(0, cap - wtotal)
-    week = ("%s: %s of %s cap - %s left (%.0f%% used)"
-            % (wlabel, fmt(wtotal), fmt(cap), fmt(wleft), 100.0 * wtotal / cap))
-else:
-    week = ("%s: %s tokens - %s fresh (no cap set; "
-            "~/.config/claude-context/weekly-limit)"
-            % (wlabel, fmt(wtotal), fmt(wfresh)))
+def estimate_lines():
+    """Fallback tooltip lines, summed from this machine's transcripts."""
+    out = ["No plan usage found (Claude Desktop writes it).",
+           "Estimates from this machine's Claude Code only:"]
+    for (label, start), cache, ttl, cap_name in (
+            (halfday_window(), HALFDAY_CACHE, HALFDAY_TTL, "halfday-limit"),
+            (week_window(), WEEK_CACHE, WEEK_TTL, "weekly-limit")):
+        if not label:
+            continue
+        _, total, fresh = window_totals(label, start, cache, ttl)
+        cap = cap_from(cap_name)
+        if cap:
+            out.append("%s: %s of %s cap (%.0f%% used)"
+                       % (label, fmt(total), fmt(cap), 100.0 * total / cap))
+        else:
+            out.append("%s: %s tokens - %s fresh"
+                       % (label, fmt(total), fmt(fresh)))
+    return out
 
-hdlabel, hdstart = halfday_window()
-hdtotal, hdcap, halfday = 0, None, ""
-if hdlabel:
-    _, hdtotal, hdfresh = window_totals(hdlabel, hdstart, HALFDAY_CACHE,
-                                        HALFDAY_TTL)
-    hdcap = cap_from("halfday-limit")
-    if hdcap:
-        hdleft = max(0, hdcap - hdtotal)
-        halfday = ("%s: %s of %s cap - %s left (%.0f%% used)"
-                   % (hdlabel, fmt(hdtotal), fmt(hdcap), fmt(hdleft),
-                      100.0 * hdtotal / hdcap))
-    else:
-        halfday = ("%s: %s tokens - %s fresh (no cap set; "
-                   "~/.config/claude-context/halfday-limit)"
-                   % (hdlabel, fmt(hdtotal), fmt(hdfresh)))
+
+def pct(value, mark=""):
+    return "–" if value is None else "%s%d%%" % (mark, value)
+
 
 plan = plan_usage()
 if plan:
-    plan_line = ("plan (server, incl. chat): 5h window %d%% - 7d %d%%"
-                 " (sampled %s ago)" % (plan[0], plan[1], age(plan[2])))
-else:
-    plan_line = ""
-
-classes = []
-if ratio <= 0.10:
-    classes.append("critical")
-if plan and plan[2] < PLAN_FRESH:
-    # fresh server sample: the authoritative half-day breaking point
-    if plan[0] >= 80:
+    fh, sd, secs = plan
+    is_fresh = secs < PLAN_FRESH
+    classes = []
+    if is_fresh and max(fh or 0, sd or 0) >= 90:
+        classes.append("critical")
+    if is_fresh and (fh or 0) >= 80:
         classes.append("halfday")
-elif hdcap and hdtotal >= 0.8 * hdcap:
-    classes.append("halfday")
-
-emit("%d%%" % round(ratio * 100) if PERCENT else
-     "CC %s %s" % (bar(round(ratio * CELLS), RED if ratio <= 0.10 else GOLD),
-                   fmt(left)),
-     "\n".join(filter(None, [
-         "Claude Code context",
-         "%s used of %s - %s left" % (fmt(used), fmt(window), fmt(left)),
-         "model: %s" % model,
-         "%s - idle %s" % (project, age(max(0, time.time() - mt))),
-         halfday, plan_line, week])),
-     " ".join(classes))
+    mark = "" if is_fresh else "~"
+    usage = ["Claude plan usage (all apps)",
+             "5-hour session: %s" % ("reset since the last update"
+                                     if fh is None else "%d%% used" % fh),
+             "7 days: %s" % ("reset since the last update"
+                             if sd is None else "%d%% used" % sd),
+             "updated %s ago%s" % (age(secs), "" if is_fresh else
+                                   " - open Claude Desktop to refresh")]
+    emit(min(CELLS, max(0, round((fh or 0) / 100.0 * CELLS))),
+         RED if classes else GOLD,
+         "%s · %s" % (pct(fh, mark), pct(sd, mark)),
+         "\n".join(usage + [""] + session_lines()), " ".join(classes))
+else:
+    emit(0, MUTED, "-", "\n".join(estimate_lines() + [""] + session_lines()))
 PYEOF
 EOF
 chmod +x "$BIN/claude-context.sh"

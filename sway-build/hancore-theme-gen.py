@@ -736,11 +736,11 @@ def adapt_config(cfg, name):
             _disk["format-" + _st] = "DISK %s {percentage_used}%%" % _dbar(_i + 1, _ORANGE)
         cfg["disk"] = _disk
 
-        # 3f2d. v2.1-2 (user request): add a Claude Code context meter in
-        #       front of MEM - "CC <fill bar> <tokens-left>" - backed by
-        #       ~/.local/bin/claude-context.sh (reads Claude Code's own
-        #       session transcripts, so the number follows the live
-        #       session; bar/colour logic lives in that script) - and
+        # 3f2d. v2.1-2 (user request): add a Claude plan usage meter in
+        #       front of MEM - "CC <fill bar> 58% · 86%" (5-hour · 7-day
+        #       limits used) - backed by ~/.local/bin/claude-context.sh
+        #       (reads Claude Desktop's usage samples; bar/colour logic
+        #       lives in that script) - and
         #       narrow this theme's cpu/mem/vol meters from 10 to 6 cells
         #       so the row keeps its width with the extra widget. Same
         #       inline-Pango-colour cell style as 3f2c's disk bar.
@@ -1482,9 +1482,9 @@ THEME_CSS_PATCHES = {
     # this colours the "DISK"/"%" label orange too so the whole widget reads orange.
     # Appended last, so it wins over the universal `window#waybar #disk { @TEXT@ }`.
     # The custom/claude-context meter (3f2d) follows the same treatment: its "CC"
-    # label gold to match its own bar glyphs, rose-pine love red once the live
-    # session's context is exhausted enough that the script flags .critical,
-    # or once >= 80% of the configured half-day cap is used (.halfday).
+    # label gold to match its own bar glyphs, rose-pine love red once
+    # either plan limit is >= 90% used (.critical) or the 5-hour one is
+    # >= 80% used (.halfday).
     "v2.1-2": (
         "/* --- appended by this rice's installer: v2.1-2 meter labels --- */\n"
         "window#waybar #disk {\n"
@@ -2279,13 +2279,13 @@ def tokyo_config(cfg, name):
     mp = cfg.setdefault("mpris", {})
     mp.pop("max-length", None)
     mp["dynamic-len"] = 26
-    # Claude Code: share of the live session's context window still left
-    # (claude-context.sh --percent; tooltip has the token details)
+    # Claude: plan limits used, 5-hour · 7-day (claude-context.sh --percent;
+    # the tooltip adds the live session's context window)
     cfg["custom/claude-context"] = {
         "exec": "~/.local/bin/claude-context.sh --percent",
         "return-type": "json",
         "interval": 10,
-        "format": k("残") + " {}",
+        "format": k("用") + " {}",
         "tooltip": True,
     }
     # Hayabune: 便 (mail) pill, plain text - the kanji is the label

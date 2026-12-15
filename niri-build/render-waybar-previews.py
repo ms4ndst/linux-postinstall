@@ -35,7 +35,7 @@ STUBS = {
     "caffeine-state.sh": """printf '{"text":"\\U000f06e9","class":"deactivated","tooltip":"Caffeine: OFF"}\\n'""",
     "dnd-indicator.sh": """printf '{"text":"\\uf0f3","class":"","tooltip":"Notifications: on"}\\n'""",
     "power-profile.sh": """printf '{"text":"\\uf24e","alt":"balanced","class":"balanced","tooltip":"Power profile: balanced"}\\n'""",
-    "claude-context.sh": """if [ "${1:-}" = --percent ]; then printf '{"text":"71%%","class":"","tooltip":"Claude usage (demo)"}\\n'; else printf '{"text":"\\U000f06a9 42%%","class":"ok","tooltip":"Claude usage (demo)"}\\n'; fi""",
+    "claude-context.sh": """if [ "${1:-}" = --percent ]; then printf '{"text":"42%% · 35%%","class":"","tooltip":"Claude usage (demo)"}\\n'; else printf "{\\"text\\":\\"CC <span size='10pt' color='#f2b35c'>███░░░</span> 42%% · 35%%\\",\\"class\\":\\"\\",\\"tooltip\\":\\"Claude usage (demo)\\"}\\n"; fi""",
     "hayabune-waybar": """case " $* " in *" --plain "*) printf '{"text":"3 · 9m","class":["unread","soon"],"tooltip":"Hayabune (demo)"}\\n';; *" --vertical "*) printf '{"text":"\\uf0e0\\\\n3\\\\n9m","class":["unread","soon"],"tooltip":"Hayabune (demo)"}\\n';; *) printf '{"text":"\\uf0e0 3  \\uf073 9m Standup","class":["unread","soon"],"tooltip":"Hayabune (demo)"}\\n';; esac""",
     "wttrbar": """printf '{"text":"\\U000f0599 18°","alt":"Sunny","tooltip":"Sunny: 18°C"}\\n'""",
     # Anything reaching for the network, the session bus or niri gets nothing.
