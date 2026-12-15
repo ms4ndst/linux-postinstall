@@ -52028,7 +52028,7 @@ add "System" $'  Keybinding Help' "kitty --class KeybindingsHelp -e ~/.local/
 # Top level: the groups; each opens its own list. Esc (or "Back") in a group
 # returns to the groups, Esc on the groups closes the menu.
 GROUP_NAMES=("Appearance" "Screensaver & Lock" "Power" "Tools" "AI" "System")
-GROUP_ICONS=($'' $'' $'' $'' $'󰚩' $'')
+GROUP_ICONS=($'' $'' $'' $'' $'󰚩' $'')
 ROFI=(rofi -dmenu -i -theme "$HOME/.config/rofi/current.rasi")
 BACK=$'  Back'
 

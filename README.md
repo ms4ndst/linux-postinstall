@@ -1471,16 +1471,16 @@ The previews are pictures rendered in advance with demo data, not live bars: the
 
 All three rices ship an Omarchy-style **App Menu**: a floating rofi list (themed by the active `~/.config/rofi/current.rasi`) that gathers the rice's own utility scripts in one place. Open it with **`Mod+Alt+Space`**. Bar themes that have a menu button open it too. Type to filter and press Enter to run an item. The menu is `~/.local/bin/app-menu.sh`. The OpenMandriva ports ship the same menu as their Fedora sibling.
 
-The items are grouped: the menu first lists **Appearance**, **Screensaver & Lock**, **Power & Keyboard** (just **Power** on i3), **Tools**, **AI** and **System**, and each opens its own list. **Back** or Esc returns to the groups; Esc on the groups closes the menu. (The screenshots below show the older single list.)
+The items are grouped: the menu first lists **Appearance**, **Screensaver & Lock**, **Power & Keyboard** (just **Power** on i3), **Tools**, **AI** and **System**, and each opens its own list. **Back** or Esc returns to the groups; Esc on the groups closes the menu.
 
 <table>
   <tr>
-    <th>niri</th>
-    <th>Sway</th>
+    <th>The groups</th>
+    <th>One group opened (Screensaver &amp; Lock)</th>
   </tr>
   <tr>
-    <td valign="top"><img src="app-menu-niri.png" alt="niri App Menu" width="360"></td>
-    <td valign="top"><img src="app-menu-sway.png" alt="Sway App Menu" width="360"></td>
+    <td valign="top"><img src="app-menu-groups.png" alt="App Menu groups" width="360"></td>
+    <td valign="top"><img src="app-menu-screensaver-lock.png" alt="App Menu, Screensaver &amp; Lock group" width="360"></td>
   </tr>
 </table>
 
