@@ -1,0 +1,1 @@
+../../niri-build/bin/lock-screen.qml

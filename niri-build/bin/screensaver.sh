@@ -1,52 +1,36 @@
 #!/usr/bin/env bash
-# Block-art screensaver, inspired by Omarchy's built-in one - same underlying
-# tool (Terminal Text Effects / `tte`, pipx-installed) AND the same logo
-# style Omarchy itself ships (its logo.txt is a solid Unicode half-block
-# render, not typed ASCII letters - see omarchy-transcode-ascii --mode
-# block), just run in a plain fullscreen kitty window instead of Omarchy's
-# Astal/AGS shell (which this rice doesn't have an equivalent of). Exits on any
-# keypress OR mouse movement.
-# tte is pipx-installed into ~/.local/bin - which the swayidle context's
-# PATH (inherited from sway's login-time snapshot) does NOT include, so a
-# bare-name call failed with "tte not found" whenever the screensaver was
-# triggered by the idle timeout. Re-add it here so both entry paths work:
-# the idle lock and the on-demand Mod+Escape bind.
+# Screensaver like Omarchy's: the distro name in block letters (Delta Corps
+# Priest 1, the font of Omarchy's own logo), run through random effects by
+# Terminal Text Effects (`tte`, pipx-installed) on black, on every monitor.
+# Any key, click, scroll or mouse movement closes it on all of them.
+#   screensaver.sh            run it in this terminal (normally started by
+#                             lock.sh --screensaver, one per monitor)
+#   screensaver.sh --logo     only create the logo if there is none
+#   screensaver.sh --reset    write the default logo (set-screensaver-text.sh)
+# The lock screen (lock-screen.qml) shows the same logo above the password.
+# tte is pipx-installed into ~/.local/bin - which the swayidle context's PATH
+# (the compositor's login-time snapshot) does NOT include.
 export PATH="$HOME/.local/bin:$PATH"
 LOGO="$HOME/.config/screensaver/logo.txt"
-FEDORA_SVG="/usr/share/fedora-logos/fedora_logo.svg"
-if [ ! -f "$LOGO" ]; then
+write_logo() {
   mkdir -p "$(dirname "$LOGO")"
-  if command -v magick >/dev/null 2>&1 && [ -f "$FEDORA_SVG" ]; then
-    # Two source pixel rows -> one terminal row, using a half-block glyph
-    # (█ both on, ▀ top only, ▄ bottom only, space neither) to double the
-    # effective vertical resolution - the same trick Omarchy's own
-    # transcoder uses. The alpha channel (not color/threshold) is the mask,
-    # since the SVG's logo shape is opaque on a transparent background.
-    magick -background none "$FEDORA_SVG" -auto-orient \
-      -alpha extract -alpha off -bordercolor black -border 1 -trim +repage \
-      -resize 80x52 -threshold 50% -negate -compress none pbm:- 2>/dev/null \
-      | awk '
-        BEGIN { block["11"]="█"; block["10"]="▀"; block["01"]="▄"; block["00"]=" " }
-        { sub(/#.*/, ""); for (i = 1; i <= NF; i++) token[++n] = $i }
-        END {
-          w = token[2]; h = token[3]; off = 4
-          for (y = 0; y < h; y += 2) {
-            line = ""
-            for (x = 0; x < w; x++) {
-              top = token[off + (y * w) + x]
-              bottom = (y + 1 < h) ? token[off + ((y + 1) * w) + x] : 0
-              line = line block[top bottom]
-            }
-            sub(/[ ]+$/, "", line)
-            print line
-          }
-        }' > "$LOGO"
-  fi
-  # Fall back to the old typed-letter banner if ImageMagick or the Fedora
-  # logo SVG isn't present (non-standard install) or the pipeline above
-  # produced nothing.
-  [ -s "$LOGO" ] || fastfetch --logo Fedora -s none > "$LOGO"
-fi
+  cat > "$LOGO" <<'LOGO_EOF'
+   ▄████████    ▄████████ ████████▄   ▄██████▄     ▄████████    ▄████████
+  ███    ███   ███    ███ ███   ▀███ ███    ███   ███    ███   ███    ███
+  ███    █▀    ███    █▀  ███    ███ ███    ███   ███    ███   ███    ███
+ ▄███▄▄▄      ▄███▄▄▄     ███    ███ ███    ███  ▄███▄▄▄▄██▀   ███    ███
+▀▀███▀▀▀     ▀▀███▀▀▀     ███    ███ ███    ███ ▀▀███▀▀▀▀▀   ▀███████████
+  ███          ███    █▄  ███    ███ ███    ███ ▀███████████   ███    ███
+  ███          ███    ███ ███   ▄███ ███    ███   ███    ███   ███    ███
+  ███          ██████████ ████████▀   ▀██████▀    ███    ███   ███    █▀
+                                                  ███    ███
+LOGO_EOF
+}
+case "${1:-}" in
+  --reset) write_logo; exit ;;
+  --logo)  [ -s "$LOGO" ] || write_logo; exit ;;
+esac
+[ -s "$LOGO" ] || write_logo
 
 # Mouse movement: turn on the terminal's any-motion mouse reporting (1003,
 # SGR encoding 1006), so kitty writes an escape sequence to stdin whenever
@@ -89,22 +73,23 @@ dismisses() {  # $1 = the bytes just read from stdin
   return 0
 }
 
+# Closing one closes the screensaver on every monitor.
+leave() {
+  kill "$TTE_PID" 2>/dev/null
+  pkill -f '[-]-(app-id|class)[= ]Screensaver' 2>/dev/null
+  exit 0
+}
+
+# Omarchy's settings: black background, whole-screen canvas with the logo in
+# the middle, 120 fps, every effect but dev_worm.
+printf '\033]11;rgb:00/00/00\007\033[?25l'
 while true; do
-  # tte plays one effect to completion (several seconds) before returning,
-  # so waiting for it to finish before checking for input meant dismissing
-  # could take as long as the current animation - background it instead and
-  # poll for either dismiss condition every 0.2s, killing it the instant
-  # either fires, instead of waiting for it to finish on its own.
-  #
-  # tte's canvas defaults to the size of the input text itself (--canvas-*
-  # -1), which is why effects were confined to a small box in the corner -
-  # canvas-width/height 0 matches the actual terminal size instead, and the
-  # anchor flags center both the canvas in the terminal and the logo within
-  # that canvas, so effects (rain, fireworks, etc.) spread across the whole
-  # screen rather than staying cramped around the logo's own bounding box.
-  tte --random-effect --frame-rate 60 --input-file "$LOGO" \
-    --canvas-width 0 --canvas-height 0 \
-    --anchor-canvas c --anchor-text c &
+  # In the background, so input closes it at once instead of after the effect.
+  tte --input-file "$LOGO" --frame-rate 120 \
+    --canvas-width 0 --canvas-height 0 --reuse-canvas \
+    --anchor-canvas c --anchor-text c \
+    --random-effect --exclude-effects dev_worm \
+    --no-eol --no-restore-cursor &
   TTE_PID=$!
 
   while kill -0 "$TTE_PID" 2>/dev/null; do
@@ -112,15 +97,9 @@ while true; do
       REST=""
       # An escape sequence (mouse report, arrow key...) arrives all at once.
       [ "$KEY" = $'\e' ] && read -t 0.05 -s REST
-      if dismisses "$KEY$REST"; then
-        kill "$TTE_PID" 2>/dev/null
-        exit 0
-      fi
+      if dismisses "$KEY$REST"; then leave; fi
     fi
     CUR_POS="$(mouse_pos)"
-    if [ -n "$CUR_POS" ] && [ "$CUR_POS" != "$LAST_POS" ]; then
-      kill "$TTE_PID" 2>/dev/null
-      exit 0
-    fi
+    if [ -n "$CUR_POS" ] && [ "$CUR_POS" != "$LAST_POS" ]; then leave; fi
   done
 done

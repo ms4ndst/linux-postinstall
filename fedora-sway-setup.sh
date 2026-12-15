@@ -203,7 +203,7 @@ fi
 # ----------------------------------------------------------------------------
 log "Installing Wayland stack + Sway + rice toolkit via dnf..."
 sudo dnf install -y \
-  sway swaybg swayidle swaylock waybar kanshi wdisplays wlr-randr \
+  sway swaybg swayidle swaylock quickshell waybar kanshi wdisplays wlr-randr \
   cava btop \
   grim slurp wl-clipboard \
   rofi-wayland dunst kitty \
@@ -424,7 +424,7 @@ bindsym $mod+Shift+o exec ~/.local/bin/arrange-displays.sh
 bindsym $mod+p exec ~/.local/bin/fresh-env system-config-printer
 bindsym $mod+c exec ~/.local/bin/caffeine-toggle.sh
 bindsym $mod+n exec ~/.local/bin/dnd-toggle.sh
-bindsym $mod+Escape exec kitty --class Screensaver -e ~/.local/bin/screensaver.sh
+bindsym $mod+Escape exec ~/.local/bin/lock.sh --screensaver
 # Set the idle screensaver/lock timeout (rofi picker; 0 = never).
 bindsym $mod+shift+Escape exec ~/.local/bin/set-screensaver-timeout.sh
 bindsym $mod+shift+q kill
@@ -2745,6 +2745,9 @@ tooltip label {
 #custom-place {
   font-size: 14px;
 }
+#custom-tray-arrow {
+  font-size: 16px;
+}
 #custom-claude-context.critical,
 #custom-claude-context.halfday {
   color: @@CRIT@@;
@@ -2755,6 +2758,7 @@ TOKYO_CSS_CAPSULES = """
 #tk-left,
 #tk-right,
 #workspaces,
+#custom-tray-arrow,
 #tray {
   margin: 4px 5px;
   padding: 0 6px;
@@ -2798,8 +2802,10 @@ TOKYO_CSS_CAPSULES = """
   padding: 0 7px;
   background: transparent;
 }
+#custom-tray-arrow,
 #tray {
   background: @@C_BG@@;
+  color: @@WS_FG@@;
   border: 1px solid @@C_BORDER@@;
   padding: 0 10px;
 }
@@ -2829,6 +2835,7 @@ TOKYO_CSS_PILLS = """
 #custom-notification-silencing-indicator,
 #custom-caffeine,
 #custom-update,
+#custom-tray-arrow,
 #tray {
   background: @@PILL_BG@@;
   color: @@PILL_FG@@;
@@ -2902,7 +2909,9 @@ def tokyo_config(cfg, name):
         "on-click": "~/.local/bin/waybar-theme.sh",
     }
     clk = cfg.setdefault("clock", {})
-    clk["format"] = k("時", t["clock_label"]) + " {:%m月%d日  %H:%M}"
+    # Time only, to keep the bar within a 1920 px screen with many desktops
+    # open; a click shows the date too, the tooltip has the calendar.
+    clk["format"] = k("時", t["clock_label"]) + " {:%H:%M}"
     clk["format-alt"] = k("時", t["clock_label"]) + " {:%Y年%m月%d日  %H:%M:%S}"
     clk["interval"] = 1
     clk.setdefault("calendar", {})["format"] = {
@@ -2932,11 +2941,15 @@ def tokyo_config(cfg, name):
     bat["format-charging"] = k("電") + " 充 {capacity}%"
     bat["format-plugged"] = k("電") + " {capacity}%"
     bat["format-full"] = k("電") + " 満"
-    # mpris shortens its own text (dynamic-len) - not max-length, which would
-    # collapse the pill to "…" like the network name (see below)
+    # Music: play/pause icon and time only, to save width; the tooltip has the
+    # artist and title. {dynamic} (not {position}/{length}) leaves the time out
+    # for players that don't report one.
     mp = cfg.setdefault("mpris", {})
     mp.pop("max-length", None)
-    mp["dynamic-len"] = 26
+    mp.pop("dynamic-len", None)
+    mp["format"] = mp["format-paused"] = mp["format-stopped"] = "{status_icon} {dynamic}"
+    mp["status-icons"] = {"playing": "\U000f040a", "paused": "\U000f03e4", "stopped": "\U000f04db"}
+    mp["dynamic-order"] = mp["dynamic-importance-order"] = ["position", "length"]
     # Claude: plan limits used, 5-hour · 7-day (claude-context.sh --percent;
     # the tooltip adds the live session's context window)
     cfg["custom/claude-context"] = {
@@ -2956,13 +2969,21 @@ def tokyo_config(cfg, name):
             cfg[wk]["format"] = "{icon}"
             cfg[wk]["format-icons"] = dict(JP_NUM)
     ws = "niri/workspaces" if "niri/workspaces" in cfg else "sway/workspaces"
+    # The tray hides behind an arrow at the right end and slides out to its
+    # left while the pointer is on it (a drawer can only open along the bar).
+    cfg["custom/tray-arrow"] = {"format": "\U000f0141", "tooltip": False}
+    cfg["group/tk-tray"] = {
+        "orientation": "horizontal",
+        "modules": ["custom/tray-arrow", "tray"],
+        "drawer": {"transition-duration": 300, "transition-left-to-right": False},
+    }
     if t["layout"] == "capsules":
         cfg["group/tk-left"] = {"orientation": "horizontal",
                                 "modules": ["custom/place", "clock", "mpris"]}
         cfg["group/tk-right"] = {"orientation": "horizontal", "modules": list(TOKYO_STATS)}
         cfg["modules-left"] = ["group/tk-left"]
         cfg["modules-center"] = [ws]
-        cfg["modules-right"] = ["group/tk-right", "tray"]
+        cfg["modules-right"] = ["group/tk-right", "group/tk-tray"]
     else:
         # No modules-center: with a centre box GTK keeps it exactly centred
         # and caps each side at half the remaining width, which squeezed the
@@ -2970,7 +2991,7 @@ def tokyo_config(cfg, name):
         # The clock leads the right-hand row instead.
         cfg["modules-left"] = ["custom/place", ws, "mpris"]
         cfg.pop("modules-center", None)
-        cfg["modules-right"] = ["clock"] + list(TOKYO_STATS) + ["tray"]
+        cfg["modules-right"] = ["clock"] + list(TOKYO_STATS) + ["group/tk-tray"]
     cfg["margin-top"] = 0
     cfg["margin-left"] = 0
     cfg["margin-right"] = 0
@@ -8513,45 +8534,397 @@ font=JetBrainsMono Nerd Font
 indicator-radius=110
 indicator-thickness=14
 EOF
+cat > "$BIN/lock-screen.qml" <<'RICE_EOF'
+// Lock screen in the style of Omarchy's (shell/plugins/lock/LockView.qml in
+// github.com/basecamp/omarchy, MIT): blurred wallpaper and one rectangular
+// password field in the middle - plus the screensaver's logo above the field.
+// No clock. Run by lock.sh with Quickshell; never start it by hand without
+// lock.sh, which also replaces it with swaylock should it ever crash (the
+// compositor keeps the session locked in between).
+//
+// Settings come in by environment, all set by lock.sh:
+//   RICE_LOCK_READY / RICE_LOCK_DONE  files created once locked / unlocked
+//   RICE_LOCK_LOGO                    block-art logo (█ ▀ ▄ ▌ ▐)
+//   RICE_LOCK_WALLPAPERS              "output<TAB>path" lines ("*" = any output)
+//   RICE_LOCK_BASE/TEXT/ACCENT/ERROR  colours, #rrggbb
+//   RICE_LOCK_PAM                     PAM service
+import QtQuick
+import QtQuick.Effects
+import Quickshell
+import Quickshell.Io
+import Quickshell.Wayland
+import Quickshell.Services.Pam
+
+ShellRoot {
+  id: root
+  settings.watchFiles: false
+
+  function env(name, fallback) { return Quickshell.env(name) || fallback }
+  readonly property color base: env("RICE_LOCK_BASE", "#1e1e2e")
+  readonly property color text: env("RICE_LOCK_TEXT", "#cdd6f4")
+  readonly property color accent: env("RICE_LOCK_ACCENT", "#cba6f7")
+  readonly property color error: env("RICE_LOCK_ERROR", "#f38ba8")
+  readonly property string fontFamily: "JetBrainsMono Nerd Font"
+
+  property string password: ""
+  property string pending: ""
+  property string failure: ""
+  property bool checking: false
+  signal shake()
+
+  function wallpaperFor(output) {
+    var any = ""
+    var lines = env("RICE_LOCK_WALLPAPERS", "").split("\n")
+    for (var i = 0; i < lines.length; i++) {
+      var tab = lines[i].indexOf("\t")
+      if (tab < 0) continue
+      var path = lines[i].slice(tab + 1)
+      if (lines[i].slice(0, tab) === output) return path
+      if (any === "" || lines[i].slice(0, tab) === "*") any = path
+    }
+    return any
+  }
+
+  // --- password check ---------------------------------------------------------
+  function submit() {
+    if (checking || password.length === 0) return
+    pending = password
+    password = ""
+    failure = ""
+    checking = true
+    if (!pam.start()) failed("Could not check the password")
+  }
+  function failed(message) {
+    if (!checking) return
+    checking = false
+    pending = ""
+    failure = message
+    shake()
+  }
+  PamContext {
+    id: pam
+    config: root.env("RICE_LOCK_PAM", "swaylock")
+    onPamMessage: if (responseRequired) respond(root.pending)
+    onError: root.failed("Could not check the password")
+    onCompleted: function(result) {
+      if (result === PamResult.Success) {
+        root.pending = ""
+        lock.locked = false
+        doneProcess.running = true
+      } else {
+        root.failed(result === PamResult.MaxTries ? "Too many attempts" : "Wrong password")
+      }
+    }
+  }
+
+  // --- tell lock.sh where we are ------------------------------------------------
+  Process { id: readyProcess; command: ["touch", root.env("RICE_LOCK_READY", "/dev/null")] }
+  Process {
+    id: doneProcess
+    command: ["touch", root.env("RICE_LOCK_DONE", "/dev/null")]
+    onExited: Qt.quit()
+  }
+
+  FileView { id: logoFile; path: root.env("RICE_LOCK_LOGO", ""); blockLoading: true }
+  readonly property var logoLines: {
+    var lines = (logoFile.text() || "").replace(/\s+$/, "").split("\n")
+    return lines.length === 1 && lines[0] === "" ? [] : lines
+  }
+  readonly property int logoColumns: logoLines.reduce(function(m, l) { return Math.max(m, l.length) }, 0)
+
+  WlSessionLock {
+    id: lock
+    locked: true
+    onSecureStateChanged: if (secure) readyProcess.running = true
+
+    WlSessionLockSurface {
+      id: surface
+      color: root.base
+
+      Image {
+        id: wallpaper
+        anchors.fill: parent
+        source: {
+          var p = root.wallpaperFor(surface.screen ? surface.screen.name : "")
+          return p === "" ? "" : "file://" + p.split("/").map(encodeURIComponent).join("/")
+        }
+        sourceSize.width: 1920
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: true
+        visible: false
+      }
+      MultiEffect {
+        anchors.fill: wallpaper
+        source: wallpaper
+        visible: wallpaper.status === Image.Ready
+        autoPaddingEnabled: false
+        blurEnabled: true
+        blur: 1.0
+        blurMax: 64
+        blurMultiplier: 2
+      }
+      // Keeps the logo readable on any wallpaper.
+      Rectangle { anchors.fill: parent; color: root.base; opacity: 0.45 }
+
+      MouseArea { anchors.fill: parent; onClicked: input.forceActiveFocus() }
+
+      // The logo as rectangles, so the blocks join without font gaps.
+      Canvas {
+        id: logo
+        readonly property real cell: root.logoColumns > 0
+          ? Math.max(2, Math.floor(Math.min(parent.width * 0.5 / root.logoColumns, parent.height * 0.22 / Math.max(1, root.logoLines.length * 2))))
+          : 0
+        width: root.logoColumns * cell
+        height: root.logoLines.length * cell * 2
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: field.top
+        anchors.bottomMargin: 64
+        onCellChanged: requestPaint()
+        onPaint: {
+          var c = getContext("2d")
+          c.reset()
+          c.fillStyle = root.text
+          for (var y = 0; y < root.logoLines.length; y++) {
+            var line = root.logoLines[y]
+            for (var x = 0; x < line.length; x++) {
+              var top = line[x] === "█" || line[x] === "▀", low = line[x] === "█" || line[x] === "▄"
+              if (top) c.fillRect(x * cell, y * cell * 2, cell, cell)
+              if (low) c.fillRect(x * cell, y * cell * 2 + cell, cell, cell)
+              if (line[x] === "▌") c.fillRect(x * cell, y * cell * 2, cell / 2, cell * 2)
+              if (line[x] === "▐") c.fillRect(x * cell + cell / 2, y * cell * 2, cell / 2, cell * 2)
+            }
+          }
+        }
+      }
+
+      Rectangle {
+        id: field
+        width: 381
+        height: 67
+        anchors.centerIn: parent
+        color: Qt.rgba(root.base.r, root.base.g, root.base.b, 0.8)
+        border.width: 3
+        border.color: root.failure !== "" ? root.error : root.accent
+        transform: Translate {
+          id: shift
+          SequentialAnimation on x {
+            id: shakeAnimation
+            running: false
+            NumberAnimation { to: -14; duration: 45; easing.type: Easing.OutQuad }
+            NumberAnimation { to: 12; duration: 65; easing.type: Easing.InOutSine }
+            NumberAnimation { to: -8; duration: 55; easing.type: Easing.InOutSine }
+            NumberAnimation { to: 4; duration: 45; easing.type: Easing.InOutSine }
+            NumberAnimation { to: 0; duration: 40; easing.type: Easing.OutQuad }
+          }
+        }
+        Connections {
+          target: root
+          function onShake() { shakeAnimation.restart() }
+          function onPasswordChanged() { if (input.text !== root.password) input.text = root.password }
+          function onCheckingChanged() { if (!root.checking) Qt.callLater(input.forceActiveFocus) }
+        }
+
+        TextInput {
+          id: input
+          anchors.fill: parent
+          anchors.leftMargin: 21
+          anchors.rightMargin: 21
+          verticalAlignment: TextInput.AlignVCenter
+          horizontalAlignment: TextInput.AlignHCenter
+          clip: true
+          focus: true
+          readOnly: root.checking
+          echoMode: TextInput.Password
+          passwordCharacter: "\u25CF"
+          passwordMaskDelay: 0
+          color: root.text
+          selectionColor: "transparent"
+          selectedTextColor: root.text
+          font.family: root.fontFamily
+          // Shrink the dots so a long password still shows every key press.
+          font.pixelSize: text.length > 18 ? Math.max(6, Math.floor(21 * 18 / text.length)) : 21
+          font.letterSpacing: 3
+          cursorDelegate: Rectangle {
+            width: 2
+            color: root.text
+            visible: input.activeFocus && input.text.length > 0
+          }
+          onTextChanged: {
+            root.password = text
+            if (text.length > 0) root.failure = ""
+          }
+          onAccepted: root.submit()
+          Keys.onPressed: function(event) {
+            // A held key (a slow display wake delays its release) must not
+            // type; only deleting repeats.
+            if (event.isAutoRepeat && event.key !== Qt.Key_Backspace && event.key !== Qt.Key_Delete) {
+              event.accepted = true
+            } else if (event.key === Qt.Key_Escape
+                       || (event.key === Qt.Key_U && event.modifiers & Qt.ControlModifier)) {
+              root.password = ""
+              event.accepted = true
+            }
+          }
+          Component.onCompleted: forceActiveFocus()
+          Window.onActiveChanged: if (Window.active) forceActiveFocus()
+        }
+        Text {
+          anchors.centerIn: parent
+          visible: input.text.length === 0
+          text: root.checking ? "Checking…" : (root.failure !== "" ? root.failure : "Enter Password")
+          color: root.failure !== "" ? root.error : root.text
+          opacity: root.failure !== "" || root.checking ? 1 : 0.66
+          font.family: root.fontFamily
+          font.pixelSize: 18
+          font.italic: root.failure !== ""
+        }
+      }
+    }
+  }
+}
+RICE_EOF
 cat > "$BIN/lock.sh" <<'RICE_EOF'
 #!/usr/bin/env bash
-# Sway rice lock screen: Catppuccin Mocha scheme (~/.config/swaylock/config,
-# seeded from github.com/catppuccin/swaylock) over a blurred live screenshot,
-# with a random fortune quote baked in below the indicator - and, when the
-# binary is swaylock-effects, a live clock at center.
+# Sway rice lock screen, modelled on Omarchy's: blurred wallpaper, the
+# screensaver's logo and a password field (lock-screen.qml, run by Quickshell).
+# The displays go off after 5 s without input and any input wakes them. Without
+# Quickshell - or should it ever fail - swaylock takes over: Catppuccin Mocha
+# scheme (~/.config/swaylock/config) over a blurred screenshot with a fortune.
 # Ways in:
 #   lock.sh                Mod+l, App Menu, power menu: close the screensaver
-#                          if it is up, lock NOW, then turn the displays off -
-#                          any input wakes them straight into the password
-#                          prompt (Omarchy's model).
-#   lock.sh --now          swayidle's before-sleep: lock NOW, displays untouched.
-#                          swaylock -f returns only once the session is locked,
-#                          so swayidle -w holds suspend until it really is.
-#   lock.sh --idle         swayidle's lock timeout: close the screensaver, lock.
-#   lock.sh --screensaver  swayidle's screensaver timeout: start the block-art
-#                          screensaver unless already locked or already up. It
-#                          is NOT a lock: dismissing it (any input) before the
-#                          lock timeout simply returns to the desktop, and the
-#                          idle lock timer restarts with the activity.
-# Nothing can draw on top of a real lock, so the screensaver only ever runs
-# BEFORE it, never behind it. Any other argument (e.g. the old
-# --with-screensaver) locks immediately.
+#                          if it is up and lock NOW.
+#   lock.sh --now          swayidle's before-sleep: the same. Returns only once
+#                          the session really is locked, so swayidle -w holds
+#                          suspend until then.
+#   lock.sh --idle         swayidle's lock timeout: the same.
+#   lock.sh --screensaver  Mod+Escape, App Menu and swayidle's screensaver
+#                          timeout: start the screensaver on every monitor,
+#                          unless already locked or already up. It is NOT a
+#                          lock: dismissing it (any input) before the lock
+#                          timeout simply returns to the desktop, and the idle
+#                          lock timer restarts with the activity.
+# Nothing can draw on top of a real lock, so - as in Omarchy - locking closes
+# the screensaver. Any other argument locks immediately.
 RUN="${XDG_RUNTIME_DIR:-/tmp}"
 LOCKCFG="$HOME/.config/swaylock/config"
-locked() { pgrep -x swaylock >/dev/null 2>&1; }
-SAVER='kitty --class Screensaver'
+QML="$HOME/.local/bin/lock-screen.qml"
+READY="$RUN/rice-lock.ready" DONE="$RUN/rice-lock.done" PIDFILE="$RUN/rice-lock.pid"
+qs_locked() {  # our Quickshell lock is up and has confirmed the lock
+  local p; p="$(cat "$PIDFILE" 2>/dev/null)"
+  [ -n "$p" ] && [ -e "$READY" ] && grep -qz 'lock-screen\.qml' "/proc/$p/cmdline" 2>/dev/null
+}
+locked() { qs_locked || pgrep -x swaylock >/dev/null 2>&1; }
+SAVER='[-]-(app-id|class)[= ]Screensaver'   # kitty turns --class into --app-id; [-]: not itself
 
 if [ "${1:-}" = "--screensaver" ]; then
   locked && exit 0
   pgrep -f "$SAVER" >/dev/null 2>&1 && exit 0
-  exec $SAVER -e "$HOME/.local/bin/screensaver.sh"
+  opts=(--class Screensaver -o font_size=18 -o background_opacity=1
+        -o background=#000000 -o window_padding_width=0 -o cursor_trail=0)
+  started=0
+  # One full-screen overlay per monitor (above the bar, no window rules needed).
+  if command -v kitten >/dev/null 2>&1 && kitten panel --help 2>/dev/null | grep -q -- '--focus-policy'; then
+    while read -r out; do
+      [ -n "$out" ] || continue
+      kitten panel --edge=center --layer=overlay --focus-policy=exclusive \
+        --output-name="$out" "${opts[@]}" "$HOME/.local/bin/screensaver.sh" >/dev/null 2>&1 &
+      started=1
+    done < <(swaymsg -t get_outputs 2>/dev/null | jq -r '.[] | select(.active) | .name')
+  fi
+  # Older kitty: a full-screen window on the focused monitor.
+  [ "$started" = 1 ] || exec kitty "${opts[@]}" -e "$HOME/.local/bin/screensaver.sh"
+  exit 0
 fi
 
 locked && exit 0
-# Close the screensaver first, so the blurred background below is the desktop.
-if pkill -f "$SAVER" 2>/dev/null; then
-  for _ in 1 2 3 4 5 6 7 8; do pgrep -f "$SAVER" >/dev/null 2>&1 || break; sleep 0.1; done
+# One lock at a time: a concurrent call (the idle deadline racing before-sleep
+# or the keybind) waits here, then finds the session locked.
+exec 9>"$RUN/lock.sh.lock"
+# A timeout must still lock (fail secure), never give up unlocked.
+flock -w 30 9 || :
+locked && exit 0
+
+close_saver() {
+  if pkill -f "$SAVER" 2>/dev/null; then
+    for _ in 1 2 3 4 5 6 7 8; do pgrep -f "$SAVER" >/dev/null 2>&1 || break; sleep 0.1; done
+  fi
+}
+
+# --- Quickshell lock -----------------------------------------------------------
+colour() {  # colour NAME FALLBACK: from the active desktop theme
+  local c; c="$(sed -n "s/^ *$1: *\(#[0-9a-fA-F]\{6\}\).*/\1/p" "$HOME/.config/rofi/current.rasi" 2>/dev/null | head -1)"
+  printf '%s' "${c:-$2}"
+}
+wallpapers() {  # "output<TAB>image" lines of the running swaybg
+  local pid out='*' a prev=''
+  for pid in $(pgrep -x swaybg); do
+    while IFS= read -r -d '' a; do
+      case "$prev" in
+        -o|--output) out="$a" ;;
+        -i|--image)  printf '%s\t%s\n' "$out" "$a" ;;
+      esac
+      prev="$a"
+    done < "/proc/$pid/cmdline"
+  done
+}
+quickshell_lock() {
+  local qs pam=swaylock
+  qs="$(command -v quickshell || command -v qs)" || return 1
+  [ -f "$QML" ] || return 1
+  # Never lock with a PAM service that doesn't exist: no password would work.
+  [ -f /etc/pam.d/swaylock ] || pam=login
+  "$HOME/.local/bin/screensaver.sh" --logo
+  rm -f "$READY" "$DONE" "$PIDFILE"
+  (
+    export RICE_LOCK_READY="$READY" RICE_LOCK_DONE="$DONE" RICE_LOCK_PAM="$pam"
+    export RICE_LOCK_LOGO="$HOME/.config/screensaver/logo.txt"
+    RICE_LOCK_WALLPAPERS="$(wallpapers)"; RICE_LOCK_BASE="$(colour base '#1e1e2e')"
+    RICE_LOCK_TEXT="$(colour text '#cdd6f4')"; RICE_LOCK_ACCENT="$(colour accent '#cba6f7')"
+    export RICE_LOCK_WALLPAPERS RICE_LOCK_BASE RICE_LOCK_TEXT RICE_LOCK_ACCENT
+    env -u LD_LIBRARY_PATH QT_QPA_PLATFORM=wayland "$qs" -p "$QML" &
+    qpid=$!
+    echo "$qpid" > "$PIDFILE"
+    wait "$qpid"
+    # Gone without an unlock (crash, kill): the compositor keeps the session
+    # locked but shows no prompt. Give the user swaylock to get back in.
+    if [ -e "$READY" ] && [ ! -e "$DONE" ]; then
+      swaylock -f -c 1e1e2e -C "$LOCKCFG" || swaylock -f -c 1e1e2e
+    fi
+    rm -f "$READY" "$DONE" "$PIDFILE"
+  ) </dev/null >"$RUN/rice-lock.log" 2>&1 9>&- &
+  # Locked within 4 s, or hand over to swaylock (logind waits ~5 s for sleep).
+  for _ in $(seq 40); do
+    qs_locked && return 0
+    sleep 0.1
+    kill -0 $! 2>/dev/null || return 1
+  done
+  kill "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null
+  return 1
+}
+# Displays off after 5 s without input, back on at the next input, for as long
+# as the session is locked: a second, short-lived swayidle (sway has no
+# wake-on-input of its own after a power-off).
+blank_while_locked() {
+  command -v swayidle >/dev/null 2>&1 || return 0
+  (
+    swayidle timeout 5 'swaymsg "output * power off"' \
+             resume 'swaymsg "output * power on"' &
+    si=$!
+    while locked; do sleep 1; done
+    kill "$si" 2>/dev/null
+    swaymsg "output * power on"
+  ) </dev/null >/dev/null 2>&1 9>&- &
+}
+
+if quickshell_lock; then
+  blank_while_locked
+  close_saver   # after the lock, so the desktop never shows in between
+  exit 0
 fi
+
+# --- swaylock fallback ----------------------------------------------------------
+# Close the screensaver first, so the blurred background below is the desktop.
+close_saver
 
 # NOTE: do NOT blank the displays with an explicit sway power-off:
 # `swaymsg "output * power off"` has NO wake-on-input (only swayidle's
@@ -8598,14 +8971,6 @@ while read -r name w h; do
 done < <(swaymsg -t get_outputs 2>/dev/null | \
          jq -r '.[] | select(.active) | "\(.name) \(.current_mode.width) \(.current_mode.height)"')
 
-
-# Serialize the actual locking: a concurrent call (the idle deadline racing
-# before-sleep or the keybind) waits here, then finds swaylock running.
-exec 9>"$RUN/lock.sh.lock"
-# A timeout must still lock (fail secure), never give up unlocked.
-flock -w 30 9 || :
-locked && exit 0
-
 # swaylock-effects (the fork with the live --clock) takes priority when the
 # binary supports it; plain swaylock uses the same backgrounds, just without
 # the clock. NOTE: this fork (jirutka v1.7.0.0) has no --time-color/
@@ -8630,19 +8995,8 @@ else
   exit 1
 fi
 
-# Explicit lock: displays off once the lock is up. `output * power off` has no
-# wake-on-input in sway, so a short-lived swayidle does it: off after 10 s
-# without input, back on at the next input, until the lock is gone.
-if [ -z "${1:-}" ] && locked && command -v swayidle >/dev/null 2>&1; then
-  (
-    swayidle timeout 10 'swaymsg "output * power off"' \
-             resume 'swaymsg "output * power on"' &
-    si=$!
-    while locked; do sleep 1; done
-    kill "$si" 2>/dev/null
-    swaymsg "output * power on" >/dev/null 2>&1
-  ) >/dev/null 2>&1 9>&- &
-fi
+locked && blank_while_locked
+exit 0
 RICE_EOF
 chmod +x "$BIN/lock.sh"
 
@@ -8742,54 +9096,38 @@ fi
 log "Writing screensaver script..."
 cat > "$BIN/screensaver.sh" <<'EOF'
 #!/usr/bin/env bash
-# Block-art screensaver, inspired by Omarchy's built-in one - same underlying
-# tool (Terminal Text Effects / `tte`, pipx-installed) AND the same logo
-# style Omarchy itself ships (its logo.txt is a solid Unicode half-block
-# render, not typed ASCII letters - see omarchy-transcode-ascii --mode
-# block), just run in a plain fullscreen kitty window instead of Omarchy's
-# Astal/AGS shell (which this rice doesn't have an equivalent of). Exits on any
-# keypress OR mouse movement.
-# tte is pipx-installed into ~/.local/bin - which the swayidle context's
-# PATH (inherited from sway's login-time snapshot) does NOT include, so a
-# bare-name call failed with "tte not found" whenever the screensaver was
-# triggered by the idle timeout. Re-add it here so both entry paths work:
-# the idle lock and the on-demand Mod+Escape bind.
+# Screensaver like Omarchy's: the distro name in block letters (Delta Corps
+# Priest 1, the font of Omarchy's own logo), run through random effects by
+# Terminal Text Effects (`tte`, pipx-installed) on black, on every monitor.
+# Any key, click, scroll or mouse movement closes it on all of them.
+#   screensaver.sh            run it in this terminal (normally started by
+#                             lock.sh --screensaver, one per monitor)
+#   screensaver.sh --logo     only create the logo if there is none
+#   screensaver.sh --reset    write the default logo (set-screensaver-text.sh)
+# The lock screen (lock-screen.qml) shows the same logo above the password.
+# tte is pipx-installed into ~/.local/bin - which the swayidle context's PATH
+# (the compositor's login-time snapshot) does NOT include.
 export PATH="$HOME/.local/bin:$PATH"
 LOGO="$HOME/.config/screensaver/logo.txt"
-FEDORA_SVG="/usr/share/fedora-logos/fedora_logo.svg"
-if [ ! -f "$LOGO" ]; then
+write_logo() {
   mkdir -p "$(dirname "$LOGO")"
-  if command -v magick >/dev/null 2>&1 && [ -f "$FEDORA_SVG" ]; then
-    # Two source pixel rows -> one terminal row, using a half-block glyph
-    # (█ both on, ▀ top only, ▄ bottom only, space neither) to double the
-    # effective vertical resolution - the same trick Omarchy's own
-    # transcoder uses. The alpha channel (not color/threshold) is the mask,
-    # since the SVG's logo shape is opaque on a transparent background.
-    magick -background none "$FEDORA_SVG" -auto-orient \
-      -alpha extract -alpha off -bordercolor black -border 1 -trim +repage \
-      -resize 80x52 -threshold 50% -negate -compress none pbm:- 2>/dev/null \
-      | awk '
-        BEGIN { block["11"]="█"; block["10"]="▀"; block["01"]="▄"; block["00"]=" " }
-        { sub(/#.*/, ""); for (i = 1; i <= NF; i++) token[++n] = $i }
-        END {
-          w = token[2]; h = token[3]; off = 4
-          for (y = 0; y < h; y += 2) {
-            line = ""
-            for (x = 0; x < w; x++) {
-              top = token[off + (y * w) + x]
-              bottom = (y + 1 < h) ? token[off + ((y + 1) * w) + x] : 0
-              line = line block[top bottom]
-            }
-            sub(/[ ]+$/, "", line)
-            print line
-          }
-        }' > "$LOGO"
-  fi
-  # Fall back to the old typed-letter banner if ImageMagick or the Fedora
-  # logo SVG isn't present (non-standard install) or the pipeline above
-  # produced nothing.
-  [ -s "$LOGO" ] || fastfetch --logo Fedora -s none > "$LOGO"
-fi
+  cat > "$LOGO" <<'LOGO_EOF'
+   ▄████████    ▄████████ ████████▄   ▄██████▄     ▄████████    ▄████████
+  ███    ███   ███    ███ ███   ▀███ ███    ███   ███    ███   ███    ███
+  ███    █▀    ███    █▀  ███    ███ ███    ███   ███    ███   ███    ███
+ ▄███▄▄▄      ▄███▄▄▄     ███    ███ ███    ███  ▄███▄▄▄▄██▀   ███    ███
+▀▀███▀▀▀     ▀▀███▀▀▀     ███    ███ ███    ███ ▀▀███▀▀▀▀▀   ▀███████████
+  ███          ███    █▄  ███    ███ ███    ███ ▀███████████   ███    ███
+  ███          ███    ███ ███   ▄███ ███    ███   ███    ███   ███    ███
+  ███          ██████████ ████████▀   ▀██████▀    ███    ███   ███    █▀
+                                                  ███    ███
+LOGO_EOF
+}
+case "${1:-}" in
+  --reset) write_logo; exit ;;
+  --logo)  [ -s "$LOGO" ] || write_logo; exit ;;
+esac
+[ -s "$LOGO" ] || write_logo
 
 # Mouse movement: turn on the terminal's any-motion mouse reporting (1003,
 # SGR encoding 1006), so kitty writes an escape sequence to stdin whenever
@@ -8832,22 +9170,23 @@ dismisses() {  # $1 = the bytes just read from stdin
   return 0
 }
 
+# Closing one closes the screensaver on every monitor.
+leave() {
+  kill "$TTE_PID" 2>/dev/null
+  pkill -f '[-]-(app-id|class)[= ]Screensaver' 2>/dev/null
+  exit 0
+}
+
+# Omarchy's settings: black background, whole-screen canvas with the logo in
+# the middle, 120 fps, every effect but dev_worm.
+printf '\033]11;rgb:00/00/00\007\033[?25l'
 while true; do
-  # tte plays one effect to completion (several seconds) before returning,
-  # so waiting for it to finish before checking for input meant dismissing
-  # could take as long as the current animation - background it instead and
-  # poll for either dismiss condition every 0.2s, killing it the instant
-  # either fires, instead of waiting for it to finish on its own.
-  #
-  # tte's canvas defaults to the size of the input text itself (--canvas-*
-  # -1), which is why effects were confined to a small box in the corner -
-  # canvas-width/height 0 matches the actual terminal size instead, and the
-  # anchor flags center both the canvas in the terminal and the logo within
-  # that canvas, so effects (rain, fireworks, etc.) spread across the whole
-  # screen rather than staying cramped around the logo's own bounding box.
-  tte --random-effect --frame-rate 60 --input-file "$LOGO" \
-    --canvas-width 0 --canvas-height 0 \
-    --anchor-canvas c --anchor-text c &
+  # In the background, so input closes it at once instead of after the effect.
+  tte --input-file "$LOGO" --frame-rate 120 \
+    --canvas-width 0 --canvas-height 0 --reuse-canvas \
+    --anchor-canvas c --anchor-text c \
+    --random-effect --exclude-effects dev_worm \
+    --no-eol --no-restore-cursor &
   TTE_PID=$!
 
   while kill -0 "$TTE_PID" 2>/dev/null; do
@@ -8855,16 +9194,10 @@ while true; do
       REST=""
       # An escape sequence (mouse report, arrow key...) arrives all at once.
       [ "$KEY" = $'\e' ] && read -t 0.05 -s REST
-      if dismisses "$KEY$REST"; then
-        kill "$TTE_PID" 2>/dev/null
-        exit 0
-      fi
+      if dismisses "$KEY$REST"; then leave; fi
     fi
     CUR_POS="$(mouse_pos)"
-    if [ -n "$CUR_POS" ] && [ "$CUR_POS" != "$LAST_POS" ]; then
-      kill "$TTE_PID" 2>/dev/null
-      exit 0
-    fi
+    if [ -n "$CUR_POS" ] && [ "$CUR_POS" != "$LAST_POS" ]; then leave; fi
   done
 done
 EOF
@@ -9147,7 +9480,7 @@ cat > "$BIN/set-screensaver-text.sh" <<'EOF'
 #!/usr/bin/env bash
 # Set the screensaver logo (~/.config/screensaver/logo.txt) from either
 # typed text or an image file - both converted to the same solid Unicode
-# half-block art (█▀▄) the Fedora logo uses in screensaver.sh. Matches
+# half-block art (█▀▄) the default logo uses in screensaver.sh. Matches
 # Omarchy's own screensaver branding (`omarchy branding screensaver
 # text|image`), just as one plain script instead of a subcommand.
 #
@@ -9165,13 +9498,12 @@ cat > "$BIN/set-screensaver-text.sh" <<'EOF'
 # no --invert equivalent here for a light-subject-on-dark-photo yet.
 #
 # Overwrites $LOGO every run - that's intentional here (unlike
-# screensaver.sh's own lazy Fedora-logo generation, which only writes if
+# screensaver.sh's own default logo, which is only written if
 # missing).
 set -euo pipefail
 
 LOGO="$HOME/.config/screensaver/logo.txt"
 FONT="/usr/share/fonts/truetype/nerd-fonts/JetBrainsMonoNerdFont-Bold.ttf"
-FEDORA_SVG="/usr/share/fedora-logos/fedora_logo.svg"
 
 if ! command -v magick >/dev/null 2>&1; then
   echo "ImageMagick (magick) is not installed." >&2
@@ -9212,7 +9544,7 @@ trap 'rm -f "$TMP_PNG"' EXIT
 
 # Two source pixel rows -> one terminal row, using a half-block glyph
 # (█ both on, ▀ top only, ▄ bottom only, space neither) - identical to the
-# conversion screensaver.sh runs on the Fedora logo SVG.
+# conversion Omarchy uses for its own logo.
 to_block_art() {
   awk '
     BEGIN { block["11"]="█"; block["10"]="▀"; block["01"]="▄"; block["00"]=" " }
@@ -9233,29 +9565,12 @@ to_block_art() {
 }
 
 if [ "$(printf '%s' "$INPUT" | tr '[:upper:]' '[:lower:]')" = "reset" ]; then
-  # Reset mode - regenerates the exact same Fedora block-art logo
-  # screensaver.sh itself lazily creates on first run (identical magick
-  # pipeline against the real Fedora SVG, reusing this script's own
-  # to_block_art rather than a second copy), so picking this is
-  # indistinguishable from having never customized the logo at all.
-  # Empty the old logo first: otherwise, with no Fedora SVG, the fallback
-  # below sees a non-empty (custom) logo and the reset silently does nothing.
-  : >"$LOGO"
-  if [ -f "$FEDORA_SVG" ]; then
-    magick -background none "$FEDORA_SVG" -auto-orient \
-      -alpha extract -alpha off -bordercolor black -border 1 -trim +repage \
-      -resize 80x52 -threshold 50% -negate -compress none pbm:- 2>/dev/null \
-      | to_block_art >"$LOGO"
-  fi
-  # Same fallback screensaver.sh itself uses if the Fedora SVG isn't
-  # installed (non-Fedora system) or the pipeline above produced nothing.
-  if [ ! -s "$LOGO" ]; then
-    command -v fastfetch >/dev/null 2>&1 && fastfetch --logo Fedora -s none >"$LOGO"
-  fi
+  # Reset mode - the default logo (the distro name) lives in screensaver.sh.
+  "$HOME/.local/bin/screensaver.sh" --reset
 elif [ -f "$INPUT" ]; then
   # Image mode. Real transparency (an icon/logo on a clear background) is
   # the mask if present - dark pixels are already threshold-negated
-  # correctly the same way the Fedora SVG is in screensaver.sh. Otherwise
+  # correctly. Otherwise
   # (a flattened PNG/JPG/photo with no alpha channel) fall back to
   # grayscale + threshold with NO negate, since dark-subject-on-light-
   # background needs the opposite polarity from the alpha-mask case -
@@ -9279,7 +9594,7 @@ elif [ -f "$INPUT" ]; then
   fi
 else
   # Text mode. Point size is tuned so short phrases end up roughly the same
-  # visual scale as the block Fedora logo (which targets an 80-column
+  # visual scale as the default block logo (which targets an 80-column
   # canvas) once resized below - longer text just shrinks further to fit,
   # same tradeoff arbitrarily-sized source images have above.
   FONT_ARGS=()
@@ -10278,7 +10593,7 @@ add "Appearance" $'  Set Window Transparency' "~/.local/bin/set-window-opacit
 add "Appearance" $'\uf135  Set Boot Splash Text' "kitty --class AppMenuTask -e ~/.local/bin/set-boot-splash-text.sh"
 # Screensaver & Lock
 add "Screensaver & Lock" $'  Lock Screen' "~/.local/bin/lock.sh"
-add "Screensaver & Lock" $'  Preview Screensaver' "kitty --class Screensaver -e ~/.local/bin/screensaver.sh"
+add "Screensaver & Lock" $'  Preview Screensaver' "~/.local/bin/lock.sh --screensaver"
 add "Screensaver & Lock" $'  Set Screensaver Text/Image' "kitty --class AppMenuTask -e ~/.local/bin/set-screensaver-text.sh"
 add "Screensaver & Lock" $'\U000f051f  Set Screensaver Timeout' "~/.local/bin/set-screensaver-timeout.sh"
 add "Screensaver & Lock" $'\U000f033e  Set Lock Timeout' "~/.local/bin/set-screensaver-timeout.sh --lock"

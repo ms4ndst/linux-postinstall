@@ -32,6 +32,7 @@ BIN_SCRIPTS = (
     "cursor-theme.sh",
     "icon-theme.sh",
     "lock.sh",
+    "lock-screen.qml",  # symlink to the niri-build/bin copy
     "screenshot.sh",
     "screenshot-tool.sh",
     "set-boot-splash-text.sh",

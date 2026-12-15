@@ -49,6 +49,7 @@ DST = ROOT / "openmandriva-niri-setup.sh"
 # preamble and the rofi/dunst/gammastep/udiskie builds).
 sys.path.insert(0, str(ROOT / "sway-build"))
 import port_openmandriva as sp  # noqa: E402
+from om_logo import FEDORA_LOGO, OM_LOGO  # noqa: E402
 
 OM_PREAMBLE = sp.OM_PREAMBLE
 
@@ -351,7 +352,7 @@ fi''',
 # packaged for Fedora, see the pipx install in section 9b).
 sudo dnf install -y --skip-unavailable \\
   niri \\
-  waybar swaybg swayidle swaylock \\
+  waybar swaybg swayidle swaylock quickshell \\
   cava btop \\
   grim slurp wl-clipboard \\
   rofi-wayland dunst kitty \\
@@ -388,7 +389,7 @@ sudo dnf install -y --skip-unavailable \\
 #     lib64adwaita-gir, + lib64gtk-gir4.0).
 sudo dnf install -y --setopt=strict=0 \\
   niri \\
-  waybar swaybg swayidle swaylock \\
+  waybar swaybg swayidle swaylock quickshell \\
   cava btop \\
   grim slurp wl-clipboard \\
   dunst kitty \\
@@ -466,20 +467,7 @@ fi''',
         DEX_REPLACEMENT_NIRI)
 
     # ---- screensaver / set-logo artwork: Fedora -> OpenMandriva ----------
-    sub('FEDORA_SVG="/usr/share/fedora-logos/fedora_logo.svg"',
-        'OPENMANDRIVA_SVG="/usr/share/icons/hicolor/scalable/apps/openmandriva.svg"\n'
-        '[ -f "$OPENMANDRIVA_SVG" ] || OPENMANDRIVA_SVG="/usr/share/icons/openmandriva.svg"\n'
-        '[ -f "$OPENMANDRIVA_SVG" ] || OPENMANDRIVA_SVG="/usr/share/icons/hicolor/scalable/apps/distributor-logo.svg"',
-        count=2)
-    out = out.replace('[ -f "$FEDORA_SVG" ]', '[ -f "$OPENMANDRIVA_SVG" ]')
-    out = out.replace('magick -background none "$FEDORA_SVG" -auto-orient',
-                      'magick -background none "$OPENMANDRIVA_SVG" -auto-orient', 2)
-    sub('  [ -s "$LOGO" ] || fastfetch --logo Fedora -s none > "$LOGO"',
-        '  [ -s "$LOGO" ] || fastfetch --logo OpenMandriva -s none > "$LOGO"')
-    sub('    command -v fastfetch >/dev/null 2>&1 && fastfetch --logo Fedora -s none >"$LOGO"',
-        '    command -v fastfetch >/dev/null 2>&1 && fastfetch --logo OpenMandriva -s none >"$LOGO"')
-    soft("# Fall back to the old typed-letter banner if ImageMagick or the Fedora",
-         "# Fall back to the old typed-letter banner if ImageMagick or the distro")
+    sub(FEDORA_LOGO, OM_LOGO)
     soft('  echo "  Fedora:        sudo dnf install ImageMagick" >&2',
          '  echo "  OpenMandriva:  sudo dnf install imagemagick" >&2')
 
@@ -512,24 +500,6 @@ fi''',
          "// Niri rice config - OpenMandriva. Written by openmandriva-niri-setup.sh.")
     # user-visible screensaver prompt + its surrounding helper-script comments
     soft("for the Fedora default: \" INPUT", "for the distro default: \" INPUT")
-    soft("# half-block art (█▀▄) the Fedora logo uses in screensaver.sh. Matches",
-         "# half-block art (█▀▄) the distro logo uses in screensaver.sh. Matches")
-    soft("# screensaver.sh's own lazy Fedora-logo generation, which only writes if",
-         "# screensaver.sh's own lazy distro-logo generation, which only writes if")
-    soft("# conversion screensaver.sh runs on the Fedora logo SVG.",
-         "# conversion screensaver.sh runs on the distro logo SVG.")
-    soft("# Reset mode - regenerates the exact same Fedora block-art logo",
-         "# Reset mode - regenerates the exact same distro block-art logo")
-    soft("# pipeline against the real Fedora SVG, reusing this script's own",
-         "# pipeline against the real distro SVG, reusing this script's own")
-    soft("# Same fallback screensaver.sh itself uses if the Fedora SVG isn't",
-         "# Same fallback screensaver.sh itself uses if the distro SVG isn't")
-    soft("# installed (non-Fedora system) or the pipeline above produced nothing.",
-         "# installed (non-standard install) or the pipeline above produced nothing.")
-    soft("# correctly the same way the Fedora SVG is in screensaver.sh. Otherwise",
-         "# correctly the same way the distro SVG is in screensaver.sh. Otherwise")
-    soft("# visual scale as the block Fedora logo (which targets an 80-column",
-         "# visual scale as the block distro logo (which targets an 80-column")
     soft("# \"Caffeine\" toggle - no packaged equivalent exists for Fedora (neither dnf",
          "# \"Caffeine\" toggle - no packaged equivalent exists for this distro (neither dnf")
     soft('"custom/gpu-usage",                     # gpu-usage-waybar not on Fedora',

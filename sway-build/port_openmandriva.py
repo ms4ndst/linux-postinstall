@@ -38,8 +38,7 @@ same methodology as this repo's i3 OpenMandriva port:
                           ninja-build -> ninja
   - OM's packaged dunst is 1.6.1 (2021) - too old for this rice's themes:
     the current dunst is built from source with Wayland enabled
-  - The screensaver/set-logo default artwork uses OpenMandriva's distro
-    logo instead of fedora-logos, and fastfetch's OpenMandriva logo
+  - The default screensaver/lock logo reads OPENMANDRIVA (om_logo.py)
   - znver1 added to the update-count arch regexes (OpenMandriva's
     optimized x86 arch)
 
@@ -50,6 +49,8 @@ Usage: python3 -I port_openmandriva.py
 """
 import pathlib
 import sys
+
+from om_logo import FEDORA_LOGO, OM_LOGO
 
 HERE = pathlib.Path(__file__).resolve().parent
 SRC = HERE.parent / "fedora-sway-setup.sh"
@@ -504,7 +505,7 @@ def main():
     # ---- the main dnf install block -------------------------------------
     sub('''log "Installing Wayland stack + Sway + rice toolkit via dnf..."
 sudo dnf install -y \\
-  sway swaybg swayidle swaylock waybar kanshi wdisplays wlr-randr \\
+  sway swaybg swayidle swaylock quickshell waybar kanshi wdisplays wlr-randr \\
   cava btop \\
   grim slurp wl-clipboard \\
   rofi-wayland dunst kitty \\
@@ -537,7 +538,7 @@ sudo dnf install -y \\
 #     binary further down (same as on Fedora), and screenshot.sh falls back
 #     to a plain grim save if that fetch fails.
 sudo dnf install -y --setopt=strict=0 \\
-  sway swaybg swayidle swaylock waybar kanshi wdisplays wlr-randr \\
+  sway swaybg swayidle swaylock quickshell waybar kanshi wdisplays wlr-randr \\
   cava btop \\
   grim slurp wl-clipboard \\
   dunst kitty \\
@@ -599,27 +600,10 @@ fi''')
               OM_ALARM_UNMASK.format(wm="sway") + "\n" + OM_XDG_AUTOSTART_INSTALL)
 
     # ---- screensaver logo: OpenMandriva artwork --------------------------
-    sub('FEDORA_SVG="/usr/share/fedora-logos/fedora_logo.svg"',
-        'OPENMANDRIVA_SVG="/usr/share/icons/hicolor/scalable/apps/openmandriva.svg"\n'
-        '[ -f "$OPENMANDRIVA_SVG" ] || OPENMANDRIVA_SVG="/usr/share/icons/openmandriva.svg"\n'
-        '[ -f "$OPENMANDRIVA_SVG" ] || OPENMANDRIVA_SVG="/usr/share/icons/hicolor/scalable/apps/distributor-logo.svg"',
-        count=2)
-    out = out.replace('[ -f "$FEDORA_SVG" ]', '[ -f "$OPENMANDRIVA_SVG" ]')
-    out = out.replace('magick -background none "$FEDORA_SVG" -auto-orient',
-                      'magick -background none "$OPENMANDRIVA_SVG" -auto-orient', 2)
-    out = out.replace('# Fall back to the old typed-letter banner if ImageMagick or the Fedora',
-                      '# Fall back to the old typed-letter banner if ImageMagick or the distro')
-    sub("  [ -s \"$LOGO\" ] || fastfetch --logo Fedora -s none > \"$LOGO\"",
-        "  [ -s \"$LOGO\" ] || fastfetch --logo OpenMandriva -s none > \"$LOGO\"")
-    sub('command -v fastfetch >/dev/null 2>&1 && fastfetch --logo Fedora -s none >"$LOGO"',
-        'command -v fastfetch >/dev/null 2>&1 && fastfetch --logo OpenMandriva -s none >"$LOGO"')
+    sub(FEDORA_LOGO, OM_LOGO)
     sub("  echo \"  Fedora:        sudo dnf install ImageMagick\" >&2",
         "  echo \"  OpenMandriva:  sudo dnf install imagemagick\" >&2")
     sub("for the Fedora default: \" INPUT", "for the distro default: \" INPUT")
-    sub("# half-block art (█▀▄) the Fedora logo uses in screensaver.sh. Matches",
-        "# half-block art (█▀▄) the distro logo uses in screensaver.sh. Matches")
-    sub("# screensaver.sh's own lazy Fedora-logo generation, which only writes if",
-        "# screensaver.sh's own lazy distro-logo generation, which only writes if")
 
     # ---- znver1 arch in the update-count regexes --------------------------
     sub(r"grep -cE '^\S+\.(x86_64|noarch|i686|aarch64|s390x|ppc64le)[[:space:]]'",
@@ -686,20 +670,6 @@ fi''')
                       "# has no usable distro package: the only COPR carries an fc35-era Fedora build that")
     out = out.replace("# Fedora binary without touching its package. Best-effort: plain swaylock",
                       "# distro's packaged swaylock without touching its package. Best-effort: plain swaylock")
-    out = out.replace("# conversion screensaver.sh runs on the Fedora logo SVG.",
-                      "# conversion screensaver.sh runs on the distro logo SVG.")
-    out = out.replace("# Reset mode - regenerates the exact same Fedora block-art logo",
-                      "# Reset mode - regenerates the exact same distro block-art logo")
-    out = out.replace("# pipeline against the real Fedora SVG, reusing this script's own",
-                      "# pipeline against the real distro SVG, reusing this script's own")
-    out = out.replace("# Same fallback screensaver.sh itself uses if the Fedora SVG isn't",
-                      "# Same fallback screensaver.sh itself uses if the distro SVG isn't")
-    out = out.replace("# installed (non-Fedora system) or the pipeline above produced nothing.",
-                      "# installed or the pipeline above produced nothing.")
-    out = out.replace("# correctly the same way the Fedora SVG is in screensaver.sh. Otherwise",
-                      "# correctly the same way the distro SVG is in screensaver.sh. Otherwise")
-    out = out.replace("# visual scale as the block Fedora logo (which targets an 80-column",
-                      "# visual scale as the block distro logo (which targets an 80-column")
     out = out.replace("# Not packaged for Fedora - vendor curl|sh installer fetches a prebuilt",
                       "# Not packaged - vendor curl|sh installer fetches a prebuilt")
 

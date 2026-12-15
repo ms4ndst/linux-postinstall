@@ -34,7 +34,7 @@ SWAY = ROOT / "sway-build"
 BIN_SCRIPTS = (
     # core
     "waybar-launch.sh", "swaybg-restore.sh", "wallpaper-picker.sh",
-    "lock.sh", "screenshot.sh", "screenshot-tool.sh", "colorpicker.sh",
+    "lock.sh", "lock-screen.qml", "screenshot.sh", "screenshot-tool.sh", "colorpicker.sh",
     "swayidle-launch.sh", "waybar-theme.sh", "niri-mod.sh",
     "osd-volume.sh", "osd-brightness.sh", "app-theme-sync.sh",
     # scratchpad + app toggles

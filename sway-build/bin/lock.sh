@@ -1,41 +1,144 @@
 #!/usr/bin/env bash
-# Sway rice lock screen: Catppuccin Mocha scheme (~/.config/swaylock/config,
-# seeded from github.com/catppuccin/swaylock) over a blurred live screenshot,
-# with a random fortune quote baked in below the indicator - and, when the
-# binary is swaylock-effects, a live clock at center.
+# Sway rice lock screen, modelled on Omarchy's: blurred wallpaper, the
+# screensaver's logo and a password field (lock-screen.qml, run by Quickshell).
+# The displays go off after 5 s without input and any input wakes them. Without
+# Quickshell - or should it ever fail - swaylock takes over: Catppuccin Mocha
+# scheme (~/.config/swaylock/config) over a blurred screenshot with a fortune.
 # Ways in:
 #   lock.sh                Mod+l, App Menu, power menu: close the screensaver
-#                          if it is up, lock NOW, then turn the displays off -
-#                          any input wakes them straight into the password
-#                          prompt (Omarchy's model).
-#   lock.sh --now          swayidle's before-sleep: lock NOW, displays untouched.
-#                          swaylock -f returns only once the session is locked,
-#                          so swayidle -w holds suspend until it really is.
-#   lock.sh --idle         swayidle's lock timeout: close the screensaver, lock.
-#   lock.sh --screensaver  swayidle's screensaver timeout: start the block-art
-#                          screensaver unless already locked or already up. It
-#                          is NOT a lock: dismissing it (any input) before the
-#                          lock timeout simply returns to the desktop, and the
-#                          idle lock timer restarts with the activity.
-# Nothing can draw on top of a real lock, so the screensaver only ever runs
-# BEFORE it, never behind it. Any other argument (e.g. the old
-# --with-screensaver) locks immediately.
+#                          if it is up and lock NOW.
+#   lock.sh --now          swayidle's before-sleep: the same. Returns only once
+#                          the session really is locked, so swayidle -w holds
+#                          suspend until then.
+#   lock.sh --idle         swayidle's lock timeout: the same.
+#   lock.sh --screensaver  Mod+Escape, App Menu and swayidle's screensaver
+#                          timeout: start the screensaver on every monitor,
+#                          unless already locked or already up. It is NOT a
+#                          lock: dismissing it (any input) before the lock
+#                          timeout simply returns to the desktop, and the idle
+#                          lock timer restarts with the activity.
+# Nothing can draw on top of a real lock, so - as in Omarchy - locking closes
+# the screensaver. Any other argument locks immediately.
 RUN="${XDG_RUNTIME_DIR:-/tmp}"
 LOCKCFG="$HOME/.config/swaylock/config"
-locked() { pgrep -x swaylock >/dev/null 2>&1; }
-SAVER='kitty --class Screensaver'
+QML="$HOME/.local/bin/lock-screen.qml"
+READY="$RUN/rice-lock.ready" DONE="$RUN/rice-lock.done" PIDFILE="$RUN/rice-lock.pid"
+qs_locked() {  # our Quickshell lock is up and has confirmed the lock
+  local p; p="$(cat "$PIDFILE" 2>/dev/null)"
+  [ -n "$p" ] && [ -e "$READY" ] && grep -qz 'lock-screen\.qml' "/proc/$p/cmdline" 2>/dev/null
+}
+locked() { qs_locked || pgrep -x swaylock >/dev/null 2>&1; }
+SAVER='[-]-(app-id|class)[= ]Screensaver'   # kitty turns --class into --app-id; [-]: not itself
 
 if [ "${1:-}" = "--screensaver" ]; then
   locked && exit 0
   pgrep -f "$SAVER" >/dev/null 2>&1 && exit 0
-  exec $SAVER -e "$HOME/.local/bin/screensaver.sh"
+  opts=(--class Screensaver -o font_size=18 -o background_opacity=1
+        -o background=#000000 -o window_padding_width=0 -o cursor_trail=0)
+  started=0
+  # One full-screen overlay per monitor (above the bar, no window rules needed).
+  if command -v kitten >/dev/null 2>&1 && kitten panel --help 2>/dev/null | grep -q -- '--focus-policy'; then
+    while read -r out; do
+      [ -n "$out" ] || continue
+      kitten panel --edge=center --layer=overlay --focus-policy=exclusive \
+        --output-name="$out" "${opts[@]}" "$HOME/.local/bin/screensaver.sh" >/dev/null 2>&1 &
+      started=1
+    done < <(swaymsg -t get_outputs 2>/dev/null | jq -r '.[] | select(.active) | .name')
+  fi
+  # Older kitty: a full-screen window on the focused monitor.
+  [ "$started" = 1 ] || exec kitty "${opts[@]}" -e "$HOME/.local/bin/screensaver.sh"
+  exit 0
 fi
 
 locked && exit 0
-# Close the screensaver first, so the blurred background below is the desktop.
-if pkill -f "$SAVER" 2>/dev/null; then
-  for _ in 1 2 3 4 5 6 7 8; do pgrep -f "$SAVER" >/dev/null 2>&1 || break; sleep 0.1; done
+# One lock at a time: a concurrent call (the idle deadline racing before-sleep
+# or the keybind) waits here, then finds the session locked.
+exec 9>"$RUN/lock.sh.lock"
+# A timeout must still lock (fail secure), never give up unlocked.
+flock -w 30 9 || :
+locked && exit 0
+
+close_saver() {
+  if pkill -f "$SAVER" 2>/dev/null; then
+    for _ in 1 2 3 4 5 6 7 8; do pgrep -f "$SAVER" >/dev/null 2>&1 || break; sleep 0.1; done
+  fi
+}
+
+# --- Quickshell lock -----------------------------------------------------------
+colour() {  # colour NAME FALLBACK: from the active desktop theme
+  local c; c="$(sed -n "s/^ *$1: *\(#[0-9a-fA-F]\{6\}\).*/\1/p" "$HOME/.config/rofi/current.rasi" 2>/dev/null | head -1)"
+  printf '%s' "${c:-$2}"
+}
+wallpapers() {  # "output<TAB>image" lines of the running swaybg
+  local pid out='*' a prev=''
+  for pid in $(pgrep -x swaybg); do
+    while IFS= read -r -d '' a; do
+      case "$prev" in
+        -o|--output) out="$a" ;;
+        -i|--image)  printf '%s\t%s\n' "$out" "$a" ;;
+      esac
+      prev="$a"
+    done < "/proc/$pid/cmdline"
+  done
+}
+quickshell_lock() {
+  local qs pam=swaylock
+  qs="$(command -v quickshell || command -v qs)" || return 1
+  [ -f "$QML" ] || return 1
+  # Never lock with a PAM service that doesn't exist: no password would work.
+  [ -f /etc/pam.d/swaylock ] || pam=login
+  "$HOME/.local/bin/screensaver.sh" --logo
+  rm -f "$READY" "$DONE" "$PIDFILE"
+  (
+    export RICE_LOCK_READY="$READY" RICE_LOCK_DONE="$DONE" RICE_LOCK_PAM="$pam"
+    export RICE_LOCK_LOGO="$HOME/.config/screensaver/logo.txt"
+    RICE_LOCK_WALLPAPERS="$(wallpapers)"; RICE_LOCK_BASE="$(colour base '#1e1e2e')"
+    RICE_LOCK_TEXT="$(colour text '#cdd6f4')"; RICE_LOCK_ACCENT="$(colour accent '#cba6f7')"
+    export RICE_LOCK_WALLPAPERS RICE_LOCK_BASE RICE_LOCK_TEXT RICE_LOCK_ACCENT
+    env -u LD_LIBRARY_PATH QT_QPA_PLATFORM=wayland "$qs" -p "$QML" &
+    qpid=$!
+    echo "$qpid" > "$PIDFILE"
+    wait "$qpid"
+    # Gone without an unlock (crash, kill): the compositor keeps the session
+    # locked but shows no prompt. Give the user swaylock to get back in.
+    if [ -e "$READY" ] && [ ! -e "$DONE" ]; then
+      swaylock -f -c 1e1e2e -C "$LOCKCFG" || swaylock -f -c 1e1e2e
+    fi
+    rm -f "$READY" "$DONE" "$PIDFILE"
+  ) </dev/null >"$RUN/rice-lock.log" 2>&1 9>&- &
+  # Locked within 4 s, or hand over to swaylock (logind waits ~5 s for sleep).
+  for _ in $(seq 40); do
+    qs_locked && return 0
+    sleep 0.1
+    kill -0 $! 2>/dev/null || return 1
+  done
+  kill "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null
+  return 1
+}
+# Displays off after 5 s without input, back on at the next input, for as long
+# as the session is locked: a second, short-lived swayidle (sway has no
+# wake-on-input of its own after a power-off).
+blank_while_locked() {
+  command -v swayidle >/dev/null 2>&1 || return 0
+  (
+    swayidle timeout 5 'swaymsg "output * power off"' \
+             resume 'swaymsg "output * power on"' &
+    si=$!
+    while locked; do sleep 1; done
+    kill "$si" 2>/dev/null
+    swaymsg "output * power on"
+  ) </dev/null >/dev/null 2>&1 9>&- &
+}
+
+if quickshell_lock; then
+  blank_while_locked
+  close_saver   # after the lock, so the desktop never shows in between
+  exit 0
 fi
+
+# --- swaylock fallback ----------------------------------------------------------
+# Close the screensaver first, so the blurred background below is the desktop.
+close_saver
 
 # NOTE: do NOT blank the displays with an explicit sway power-off:
 # `swaymsg "output * power off"` has NO wake-on-input (only swayidle's
@@ -82,14 +185,6 @@ while read -r name w h; do
 done < <(swaymsg -t get_outputs 2>/dev/null | \
          jq -r '.[] | select(.active) | "\(.name) \(.current_mode.width) \(.current_mode.height)"')
 
-
-# Serialize the actual locking: a concurrent call (the idle deadline racing
-# before-sleep or the keybind) waits here, then finds swaylock running.
-exec 9>"$RUN/lock.sh.lock"
-# A timeout must still lock (fail secure), never give up unlocked.
-flock -w 30 9 || :
-locked && exit 0
-
 # swaylock-effects (the fork with the live --clock) takes priority when the
 # binary supports it; plain swaylock uses the same backgrounds, just without
 # the clock. NOTE: this fork (jirutka v1.7.0.0) has no --time-color/
@@ -114,16 +209,5 @@ else
   exit 1
 fi
 
-# Explicit lock: displays off once the lock is up. `output * power off` has no
-# wake-on-input in sway, so a short-lived swayidle does it: off after 10 s
-# without input, back on at the next input, until the lock is gone.
-if [ -z "${1:-}" ] && locked && command -v swayidle >/dev/null 2>&1; then
-  (
-    swayidle timeout 10 'swaymsg "output * power off"' \
-             resume 'swaymsg "output * power on"' &
-    si=$!
-    while locked; do sleep 1; done
-    kill "$si" 2>/dev/null
-    swaymsg "output * power on" >/dev/null 2>&1
-  ) >/dev/null 2>&1 9>&- &
-fi
+locked && blank_while_locked
+exit 0

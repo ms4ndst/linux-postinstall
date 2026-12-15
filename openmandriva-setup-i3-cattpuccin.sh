@@ -1054,7 +1054,7 @@ bindsym $mod+shift+w exec nitrogen
 bindsym $mod+p exec system-config-printer
 bindsym $mod+c exec --no-startup-id ~/.local/bin/caffeine-toggle.sh
 bindsym $mod+n exec --no-startup-id ~/.local/bin/dnd-toggle.sh
-bindsym $mod+Escape exec --no-startup-id kitty --class Screensaver -e ~/.local/bin/screensaver.sh
+bindsym $mod+Escape exec --no-startup-id kitty --class Screensaver -o font_size=18 -o background_opacity=1 -o window_padding_width=0 -e ~/.local/bin/screensaver.sh
 bindsym $mod+shift+q kill
 bindsym $mod+shift+c reload
 bindsym $mod+shift+r restart
@@ -50652,7 +50652,7 @@ locked && exit 0
 START="$(date +%s%N)"
 
 if [ "${1:-}" = "--idle" ] && [ -z "${XSS_SLEEP_LOCK_FD:-}" ]; then
-  kitty --class Screensaver -e ~/.local/bin/screensaver.sh &
+  kitty --class Screensaver -o font_size=18 -o background_opacity=1 -o window_padding_width=0 -e ~/.local/bin/screensaver.sh &
   ss=$!
   for _ in $(seq $((IDLE_GRACE * 4))); do
     kill -0 "$ss" 2>/dev/null || break
@@ -50967,41 +50967,32 @@ cat > "$BIN/screensaver.sh" <<'EOF'
 # per-user pipx install. Neither is guaranteed on PATH in a window i3 starts.
 PATH="/usr/local/bin:$HOME/.local/bin:$PATH"
 LOGO="$HOME/.config/screensaver/logo.txt"
-OPENMANDRIVA_SVG="/usr/share/icons/hicolor/scalable/apps/openmandriva.svg"
-[ -f "$OPENMANDRIVA_SVG" ] || OPENMANDRIVA_SVG="/usr/share/icons/openmandriva.svg"
-[ -f "$OPENMANDRIVA_SVG" ] || OPENMANDRIVA_SVG="/usr/share/icons/hicolor/scalable/apps/distributor-logo.svg"
-if [ ! -f "$LOGO" ]; then
+# Default logo: the distro name in Delta Corps Priest 1, the font of Omarchy's
+# own logo. --reset (set-screensaver-text.sh) writes it again.
+if [ ! -s "$LOGO" ] || [ "${1:-}" = "--reset" ]; then
   mkdir -p "$(dirname "$LOGO")"
-  if command -v magick >/dev/null 2>&1 && [ -f "$OPENMANDRIVA_SVG" ]; then
-    # Two source pixel rows -> one terminal row, using a half-block glyph
-    # (█ both on, ▀ top only, ▄ bottom only, space neither) to double the
-    # effective vertical resolution - the same trick Omarchy's own
-    # transcoder uses. The alpha channel (not color/threshold) is the mask,
-    # since the SVG's logo shape is opaque on a transparent background.
-    magick -background none "$OPENMANDRIVA_SVG" -auto-orient \
-      -alpha extract -alpha off -bordercolor black -border 1 -trim +repage \
-      -resize 80x52 -threshold 50% -negate -compress none pbm:- 2>/dev/null \
-      | awk '
-        BEGIN { block["11"]="█"; block["10"]="▀"; block["01"]="▄"; block["00"]=" " }
-        { sub(/#.*/, ""); for (i = 1; i <= NF; i++) token[++n] = $i }
-        END {
-          w = token[2]; h = token[3]; off = 4
-          for (y = 0; y < h; y += 2) {
-            line = ""
-            for (x = 0; x < w; x++) {
-              top = token[off + (y * w) + x]
-              bottom = (y + 1 < h) ? token[off + ((y + 1) * w) + x] : 0
-              line = line block[top bottom]
-            }
-            sub(/[ ]+$/, "", line)
-            print line
-          }
-        }' > "$LOGO"
-  fi
-  # Fall back to the fastfetch logo if ImageMagick or the OpenMandriva
-  # logo SVG isn't present or the pipeline above produced nothing.
-  [ -s "$LOGO" ] || fastfetch --logo OpenMandriva -s none > "$LOGO"
+  cat > "$LOGO" <<'LOGO_EOF'
+                        ▄██████▄     ▄███████▄    ▄████████ ███▄▄▄▄
+                       ███    ███   ███    ███   ███    ███ ███▀▀▀██▄
+                       ███    ███   ███    ███   ███    █▀  ███   ███
+                       ███    ███   ███    ███  ▄███▄▄▄     ███   ███
+                       ███    ███ ▀█████████▀  ▀▀███▀▀▀     ███   ███
+                       ███    ███   ███          ███    █▄  ███   ███
+                       ███    ███   ███          ███    ███ ███   ███
+                        ▀██████▀   ▄████▀        ██████████  ▀█   █▀
+
+   ▄▄▄▄███▄▄▄▄      ▄████████ ███▄▄▄▄   ████████▄     ▄████████  ▄█   ▄█    █▄     ▄████████
+ ▄██▀▀▀███▀▀▀██▄   ███    ███ ███▀▀▀██▄ ███   ▀███   ███    ███ ███  ███    ███   ███    ███
+ ███   ███   ███   ███    ███ ███   ███ ███    ███   ███    ███ ███▌ ███    ███   ███    ███
+ ███   ███   ███   ███    ███ ███   ███ ███    ███  ▄███▄▄▄▄██▀ ███▌ ███    ███   ███    ███
+ ███   ███   ███ ▀███████████ ███   ███ ███    ███ ▀▀███▀▀▀▀▀   ███▌ ███    ███ ▀███████████
+ ███   ███   ███   ███    ███ ███   ███ ███    ███ ▀███████████ ███  ███    ███   ███    ███
+ ███   ███   ███   ███    ███ ███   ███ ███   ▄███   ███    ███ ███  ███    ███   ███    ███
+  ▀█   ███   █▀    ███    █▀   ▀█   █▀  ████████▀    ███    ███ █▀    ▀██████▀    ███    █▀
+                                                     ███    ███
+LOGO_EOF
 fi
+[ "${1:-}" = "--reset" ] && exit 0
 
 # A plain fullscreen terminal only sees mouse movement as input if it typed
 # something into stdin (it doesn't, by default) - polling the pointer
@@ -51010,6 +51001,7 @@ fi
 mouse_pos() { xdotool getmouselocation --shell 2>/dev/null | awk -F= '/^X=/{x=$2} /^Y=/{y=$2} END{print x, y}'; }
 LAST_POS="$(mouse_pos)"
 
+printf '\033]11;rgb:00/00/00\007\033[?25l'   # black, no cursor (as Omarchy)
 while true; do
   # tte plays one effect to completion (several seconds) before returning,
   # so waiting for it to finish before checking for input meant dismissing
@@ -51023,9 +51015,11 @@ while true; do
   # anchor flags center both the canvas in the terminal and the logo within
   # that canvas, so effects (rain, fireworks, etc.) spread across the whole
   # screen rather than staying cramped around the logo's own bounding box.
-  tte --random-effect --frame-rate 60 --input-file "$LOGO" \
-    --canvas-width 0 --canvas-height 0 \
-    --anchor-canvas c --anchor-text c &
+  tte --input-file "$LOGO" --frame-rate 120 \
+    --canvas-width 0 --canvas-height 0 --reuse-canvas \
+    --anchor-canvas c --anchor-text c \
+    --random-effect --exclude-effects dev_worm \
+    --no-eol --no-restore-cursor &
   TTE_PID=$!
 
   while kill -0 "$TTE_PID" 2>/dev/null; do
@@ -51336,9 +51330,6 @@ set -euo pipefail
 
 LOGO="$HOME/.config/screensaver/logo.txt"
 FONT="/usr/share/fonts/truetype/nerd-fonts/JetBrainsMonoNerdFont-Bold.ttf"
-OPENMANDRIVA_SVG="/usr/share/icons/hicolor/scalable/apps/openmandriva.svg"
-[ -f "$OPENMANDRIVA_SVG" ] || OPENMANDRIVA_SVG="/usr/share/icons/openmandriva.svg"
-[ -f "$OPENMANDRIVA_SVG" ] || OPENMANDRIVA_SVG="/usr/share/icons/hicolor/scalable/apps/distributor-logo.svg"
 
 if ! command -v magick >/dev/null 2>&1; then
   echo "ImageMagick (magick) is not installed." >&2
@@ -51365,7 +51356,7 @@ trap 'rm -f "$TMP_PNG"' EXIT
 
 # Two source pixel rows -> one terminal row, using a half-block glyph
 # (█ both on, ▀ top only, ▄ bottom only, space neither) - identical to the
-# conversion screensaver.sh runs on the OpenMandriva logo SVG.
+# block conversion Omarchy uses for its own logo.
 to_block_art() {
   awk '
     BEGIN { block["11"]="█"; block["10"]="▀"; block["01"]="▄"; block["00"]=" " }
@@ -51386,26 +51377,12 @@ to_block_art() {
 }
 
 if [ "$(printf '%s' "$INPUT" | tr '[:upper:]' '[:lower:]')" = "reset" ]; then
-  # Reset mode - regenerates the exact same OpenMandriva block-art logo
-  # screensaver.sh itself lazily creates on first run (identical magick
-  # pipeline against the real OpenMandriva SVG, reusing this script's own
-  # to_block_art rather than a second copy), so picking this is
-  # indistinguishable from having never customized the logo at all.
-  if [ -f "$OPENMANDRIVA_SVG" ]; then
-    magick -background none "$OPENMANDRIVA_SVG" -auto-orient \
-      -alpha extract -alpha off -bordercolor black -border 1 -trim +repage \
-      -resize 80x52 -threshold 50% -negate -compress none pbm:- 2>/dev/null \
-      | to_block_art >"$LOGO"
-  fi
-  # Same fallback screensaver.sh itself uses if the OpenMandriva SVG isn't
-  # installed or the pipeline above produced nothing.
-  if [ ! -s "$LOGO" ]; then
-    command -v fastfetch >/dev/null 2>&1 && fastfetch --logo OpenMandriva -s none >"$LOGO"
-  fi
+  # Reset mode - the default logo (the distro name) lives in screensaver.sh.
+  "$HOME/.local/bin/screensaver.sh" --reset
 elif [ -f "$INPUT" ]; then
   # Image mode. Real transparency (an icon/logo on a clear background) is
   # the mask if present - dark pixels are already threshold-negated
-  # correctly the same way the OpenMandriva SVG is in screensaver.sh. Otherwise
+  # correctly. Otherwise
   # (a flattened PNG/JPG/photo with no alpha channel) fall back to
   # grayscale + threshold with NO negate, since dark-subject-on-light-
   # background needs the opposite polarity from the alpha-mask case -
@@ -52007,7 +51984,7 @@ add "Appearance" $'  Desktop Theme' "~/.local/bin/polybar-theme.sh"
 add "Appearance" $'  Cursor Theme' "~/.local/bin/cursor-theme.sh"
 # Screensaver & Lock
 add "Screensaver & Lock" $'  Lock Screen' "~/.local/bin/lock.sh"
-add "Screensaver & Lock" $'  Preview Screensaver' "kitty --class Screensaver -e ~/.local/bin/screensaver.sh"
+add "Screensaver & Lock" $'  Preview Screensaver' "kitty --class Screensaver -o font_size=18 -o background_opacity=1 -o window_padding_width=0 -e ~/.local/bin/screensaver.sh"
 add "Screensaver & Lock" $'  Set Screensaver Text/Image' "kitty --class AppMenuTask -e ~/.local/bin/set-screensaver-text.sh"
 # Power
 add "Power" $'  Power Menu' "~/.local/bin/powermenu.sh"

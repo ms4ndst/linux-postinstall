@@ -18,7 +18,7 @@ add "Appearance" $'  Match GDM Login to Theme' "kitty --class AppMenuTask -e 
 add "Appearance" $'  Set Boot Splash Text' "kitty --class AppMenuTask -e ~/.local/bin/set-boot-splash-text.sh"
 # Screensaver & Lock
 add "Screensaver & Lock" $'  Lock Screen' "~/.local/bin/lock.sh"
-add "Screensaver & Lock" $'  Preview Screensaver' "kitty --class Screensaver -e ~/.local/bin/screensaver.sh"
+add "Screensaver & Lock" $'  Preview Screensaver' "~/.local/bin/lock.sh --screensaver"
 add "Screensaver & Lock" $'  Set Screensaver Text/Image' "kitty --class AppMenuTask -e ~/.local/bin/set-screensaver-text.sh"
 add "Screensaver & Lock" $'  Set Screensaver Timeout' "~/.local/bin/set-screensaver-timeout.sh"
 add "Screensaver & Lock" $'\U000f033e  Set Lock Timeout' "~/.local/bin/set-screensaver-timeout.sh --lock"

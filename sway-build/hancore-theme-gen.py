@@ -2087,6 +2087,9 @@ tooltip label {
 #custom-place {
   font-size: 14px;
 }
+#custom-tray-arrow {
+  font-size: 16px;
+}
 #custom-claude-context.critical,
 #custom-claude-context.halfday {
   color: @@CRIT@@;
@@ -2097,6 +2100,7 @@ TOKYO_CSS_CAPSULES = """
 #tk-left,
 #tk-right,
 #workspaces,
+#custom-tray-arrow,
 #tray {
   margin: 4px 5px;
   padding: 0 6px;
@@ -2140,8 +2144,10 @@ TOKYO_CSS_CAPSULES = """
   padding: 0 7px;
   background: transparent;
 }
+#custom-tray-arrow,
 #tray {
   background: @@C_BG@@;
+  color: @@WS_FG@@;
   border: 1px solid @@C_BORDER@@;
   padding: 0 10px;
 }
@@ -2171,6 +2177,7 @@ TOKYO_CSS_PILLS = """
 #custom-notification-silencing-indicator,
 #custom-caffeine,
 #custom-update,
+#custom-tray-arrow,
 #tray {
   background: @@PILL_BG@@;
   color: @@PILL_FG@@;
@@ -2244,7 +2251,9 @@ def tokyo_config(cfg, name):
         "on-click": "~/.local/bin/waybar-theme.sh",
     }
     clk = cfg.setdefault("clock", {})
-    clk["format"] = k("時", t["clock_label"]) + " {:%m月%d日  %H:%M}"
+    # Time only, to keep the bar within a 1920 px screen with many desktops
+    # open; a click shows the date too, the tooltip has the calendar.
+    clk["format"] = k("時", t["clock_label"]) + " {:%H:%M}"
     clk["format-alt"] = k("時", t["clock_label"]) + " {:%Y年%m月%d日  %H:%M:%S}"
     clk["interval"] = 1
     clk.setdefault("calendar", {})["format"] = {
@@ -2274,11 +2283,15 @@ def tokyo_config(cfg, name):
     bat["format-charging"] = k("電") + " 充 {capacity}%"
     bat["format-plugged"] = k("電") + " {capacity}%"
     bat["format-full"] = k("電") + " 満"
-    # mpris shortens its own text (dynamic-len) - not max-length, which would
-    # collapse the pill to "…" like the network name (see below)
+    # Music: play/pause icon and time only, to save width; the tooltip has the
+    # artist and title. {dynamic} (not {position}/{length}) leaves the time out
+    # for players that don't report one.
     mp = cfg.setdefault("mpris", {})
     mp.pop("max-length", None)
-    mp["dynamic-len"] = 26
+    mp.pop("dynamic-len", None)
+    mp["format"] = mp["format-paused"] = mp["format-stopped"] = "{status_icon} {dynamic}"
+    mp["status-icons"] = {"playing": "\U000f040a", "paused": "\U000f03e4", "stopped": "\U000f04db"}
+    mp["dynamic-order"] = mp["dynamic-importance-order"] = ["position", "length"]
     # Claude: plan limits used, 5-hour · 7-day (claude-context.sh --percent;
     # the tooltip adds the live session's context window)
     cfg["custom/claude-context"] = {
@@ -2298,13 +2311,21 @@ def tokyo_config(cfg, name):
             cfg[wk]["format"] = "{icon}"
             cfg[wk]["format-icons"] = dict(JP_NUM)
     ws = "niri/workspaces" if "niri/workspaces" in cfg else "sway/workspaces"
+    # The tray hides behind an arrow at the right end and slides out to its
+    # left while the pointer is on it (a drawer can only open along the bar).
+    cfg["custom/tray-arrow"] = {"format": "\U000f0141", "tooltip": False}
+    cfg["group/tk-tray"] = {
+        "orientation": "horizontal",
+        "modules": ["custom/tray-arrow", "tray"],
+        "drawer": {"transition-duration": 300, "transition-left-to-right": False},
+    }
     if t["layout"] == "capsules":
         cfg["group/tk-left"] = {"orientation": "horizontal",
                                 "modules": ["custom/place", "clock", "mpris"]}
         cfg["group/tk-right"] = {"orientation": "horizontal", "modules": list(TOKYO_STATS)}
         cfg["modules-left"] = ["group/tk-left"]
         cfg["modules-center"] = [ws]
-        cfg["modules-right"] = ["group/tk-right", "tray"]
+        cfg["modules-right"] = ["group/tk-right", "group/tk-tray"]
     else:
         # No modules-center: with a centre box GTK keeps it exactly centred
         # and caps each side at half the remaining width, which squeezed the
@@ -2312,7 +2333,7 @@ def tokyo_config(cfg, name):
         # The clock leads the right-hand row instead.
         cfg["modules-left"] = ["custom/place", ws, "mpris"]
         cfg.pop("modules-center", None)
-        cfg["modules-right"] = ["clock"] + list(TOKYO_STATS) + ["tray"]
+        cfg["modules-right"] = ["clock"] + list(TOKYO_STATS) + ["group/tk-tray"]
     cfg["margin-top"] = 0
     cfg["margin-left"] = 0
     cfg["margin-right"] = 0

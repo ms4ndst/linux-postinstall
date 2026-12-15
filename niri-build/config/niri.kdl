@@ -333,7 +333,7 @@ binds {
     // Keybinding cheat-sheet (this rice's, in a floating kitty).
     Mod+I { spawn-sh "kitty --class KeybindingsHelp -e ~/.local/bin/keybindings-help.sh"; }
     // Block-art screensaver.
-    Mod+Escape { spawn-sh "kitty --class Screensaver -e ~/.local/bin/screensaver.sh"; }
+    Mod+Escape { spawn-sh "~/.local/bin/lock.sh --screensaver"; }
 
     // --- rice toggles ---
     // repeat=false on these toggles: niri repeats a held bind by default, which

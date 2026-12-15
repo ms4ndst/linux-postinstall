@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Set the screensaver logo (~/.config/screensaver/logo.txt) from either
 # typed text or an image file - both converted to the same solid Unicode
-# half-block art (█▀▄) the Fedora logo uses in screensaver.sh. Matches
+# half-block art (█▀▄) the default logo uses in screensaver.sh. Matches
 # Omarchy's own screensaver branding (`omarchy branding screensaver
 # text|image`), just as one plain script instead of a subcommand.
 #
@@ -19,13 +19,12 @@
 # no --invert equivalent here for a light-subject-on-dark-photo yet.
 #
 # Overwrites $LOGO every run - that's intentional here (unlike
-# screensaver.sh's own lazy Fedora-logo generation, which only writes if
+# screensaver.sh's own default logo, which is only written if
 # missing).
 set -euo pipefail
 
 LOGO="$HOME/.config/screensaver/logo.txt"
 FONT="/usr/share/fonts/truetype/nerd-fonts/JetBrainsMonoNerdFont-Bold.ttf"
-FEDORA_SVG="/usr/share/fedora-logos/fedora_logo.svg"
 
 if ! command -v magick >/dev/null 2>&1; then
   echo "ImageMagick (magick) is not installed." >&2
@@ -66,7 +65,7 @@ trap 'rm -f "$TMP_PNG"' EXIT
 
 # Two source pixel rows -> one terminal row, using a half-block glyph
 # (█ both on, ▀ top only, ▄ bottom only, space neither) - identical to the
-# conversion screensaver.sh runs on the Fedora logo SVG.
+# conversion Omarchy uses for its own logo.
 to_block_art() {
   awk '
     BEGIN { block["11"]="█"; block["10"]="▀"; block["01"]="▄"; block["00"]=" " }
@@ -87,29 +86,12 @@ to_block_art() {
 }
 
 if [ "$(printf '%s' "$INPUT" | tr '[:upper:]' '[:lower:]')" = "reset" ]; then
-  # Reset mode - regenerates the exact same Fedora block-art logo
-  # screensaver.sh itself lazily creates on first run (identical magick
-  # pipeline against the real Fedora SVG, reusing this script's own
-  # to_block_art rather than a second copy), so picking this is
-  # indistinguishable from having never customized the logo at all.
-  # Empty the old logo first: otherwise, with no Fedora SVG, the fallback
-  # below sees a non-empty (custom) logo and the reset silently does nothing.
-  : >"$LOGO"
-  if [ -f "$FEDORA_SVG" ]; then
-    magick -background none "$FEDORA_SVG" -auto-orient \
-      -alpha extract -alpha off -bordercolor black -border 1 -trim +repage \
-      -resize 80x52 -threshold 50% -negate -compress none pbm:- 2>/dev/null \
-      | to_block_art >"$LOGO"
-  fi
-  # Same fallback screensaver.sh itself uses if the Fedora SVG isn't
-  # installed (non-Fedora system) or the pipeline above produced nothing.
-  if [ ! -s "$LOGO" ]; then
-    command -v fastfetch >/dev/null 2>&1 && fastfetch --logo Fedora -s none >"$LOGO"
-  fi
+  # Reset mode - the default logo (the distro name) lives in screensaver.sh.
+  "$HOME/.local/bin/screensaver.sh" --reset
 elif [ -f "$INPUT" ]; then
   # Image mode. Real transparency (an icon/logo on a clear background) is
   # the mask if present - dark pixels are already threshold-negated
-  # correctly the same way the Fedora SVG is in screensaver.sh. Otherwise
+  # correctly. Otherwise
   # (a flattened PNG/JPG/photo with no alpha channel) fall back to
   # grayscale + threshold with NO negate, since dark-subject-on-light-
   # background needs the opposite polarity from the alpha-mask case -
@@ -133,7 +115,7 @@ elif [ -f "$INPUT" ]; then
   fi
 else
   # Text mode. Point size is tuned so short phrases end up roughly the same
-  # visual scale as the block Fedora logo (which targets an 80-column
+  # visual scale as the default block logo (which targets an 80-column
   # canvas) once resized below - longer text just shrinks further to fit,
   # same tradeoff arbitrarily-sized source images have above.
   FONT_ARGS=()
