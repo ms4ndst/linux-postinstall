@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drive the repo's generate-gtk/nvim/vscode-themes.py for EVERY theme
+"""Drive the repo's generate-gtk/nvim/vscode/zed-themes.py for EVERY theme
 currently installed in ~/.config/polybar/themes - the HANCORE themes'
 [colors] blocks written by hancore-theme-gen.py, plus any of the rice's
 own themes the user kept (they live in the same place, same format) -
@@ -50,7 +50,7 @@ def main():
     print("rice-gen-driver: %d themes (%d light)" % (len(names), len(light)))
 
     for gen in ("generate-vscode-themes.py", "generate-gtk-themes.py",
-                "generate-nvim-themes.py"):
+                "generate-nvim-themes.py", "generate-zed-themes.py"):
         path = os.path.join(repo, gen)
         if not os.path.isfile(path):
             print("rice-gen-driver: %s not found, skipping" % gen)
@@ -60,7 +60,7 @@ def main():
         if hasattr(mod, "LIGHT_THEMES"):
             mod.LIGHT_THEMES = light
         if hasattr(mod, "_vscode_gen"):
-            # generate-gtk/nvim re-exec generate-vscode-themes.py as their
+            # generate-gtk/nvim/zed re-exec generate-vscode-themes.py as their
             # shared color-resolution module - patch that copy too, since
             # the GTK generator reads LIGHT_THEMES from it at call time.
             mod._vscode_gen.THEMES = names

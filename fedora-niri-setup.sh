@@ -1192,6 +1192,63 @@ fi
 # the file and applies the new editor theme live.
 ~/.local/bin/vscode-theme-sync || true
 
+# Zed: same idea. generate-zed-themes.py (run by rice-gen-driver.py) puts one
+# "Rice <Title Case Name>" theme per desktop theme into
+# ~/.config/zed/themes/rice-themes.json; point Zed's "theme" setting at the
+# active one and Zed applies it live. settings.json is JSONC (comments,
+# trailing commas), so it's a regex edit, not a JSON round-trip. A string
+# "theme" is replaced; a {mode, light, dark} object gets the matching slot
+# (by the theme's appearance) plus "mode", leaving the other slot alone.
+# Only touched once Zed has been run (~/.config/zed exists).
+ZED_THEMES="$HOME/.config/zed/themes/rice-themes.json"
+if [ -d "$HOME/.config/zed" ] && [ -f "$ZED_THEMES" ]; then
+  python3 - "$HOME/.config/zed/settings.json" "$ZED_THEMES" \
+    "$(cat "$HOME/.config/waybar/current-theme-name" 2>/dev/null)" <<'ZEDEOF' || true
+import json, re, sys
+settings, themes_path, name = sys.argv[1], sys.argv[2], sys.argv[3].strip()
+if not name:
+    sys.exit(0)
+label = "Rice " + " ".join(w.capitalize() for w in name.replace("-", " ").split())
+try:
+    family = json.load(open(themes_path, encoding="utf-8"))
+except (OSError, ValueError):
+    sys.exit(0)
+appearance = next((t["appearance"] for t in family.get("themes", [])
+                   if t.get("name") == label), None)
+if appearance is None:
+    sys.exit(0)          # no generated Zed theme for this desktop theme
+try:
+    src = open(settings, encoding="utf-8").read()
+except OSError:
+    src = "{\n}\n"
+
+str_pat = re.compile(r'("theme"\s*:\s*)"[^"]*"')
+obj_pat = re.compile(r'("theme"\s*:\s*)\{([^{}]*)\}', re.S)
+m_obj = obj_pat.search(src)
+m_str = str_pat.search(src)
+if m_obj and (not m_str or m_obj.start() <= m_str.start()):
+    body = m_obj.group(2)
+    def setkey(body, key, val):
+        p = re.compile(r'("%s"\s*:\s*)"[^"]*"' % key)
+        if p.search(body):
+            return p.sub(lambda m: m.group(1) + json.dumps(val), body, count=1)
+        indent = re.search(r'\n([ \t]*)"', body)
+        ind = indent.group(1) if indent else "    "
+        return "\n%s%s: %s," % (ind, json.dumps(key), json.dumps(val)) + body
+    body = setkey(body, appearance, label)
+    body = setkey(body, "mode", appearance)
+    out = src[:m_obj.start(2)] + body + src[m_obj.end(2):]
+elif m_str:
+    out = str_pat.sub(lambda m: m.group(1) + json.dumps(label), src, count=1)
+else:
+    i = src.find("{")
+    out = (src[:i + 1] + "\n  \"theme\": %s," % json.dumps(label) + src[i + 1:]) if i >= 0 \
+        else "{\n  \"theme\": %s\n}\n" % json.dumps(label)
+if out != src:
+    open(settings, "w", encoding="utf-8").write(out)
+ZEDEOF
+fi
+
 # The portal processes (xdg-desktop-portal{,-gtk,-wlr}) draw GTK file
 # dialogs and popovers for apps like Edge, and inherit the systemd user
 # manager's env - which the GTK block above just updated. They only read
@@ -10936,7 +10993,7 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RICEGEN_TMP="$(mktemp -d)"
 cat > "$RICEGEN_TMP/rice-gen-driver.py" <<'RICEGENEOF'
 #!/usr/bin/env python3
-"""Drive the repo's generate-gtk/nvim/vscode-themes.py for EVERY theme
+"""Drive the repo's generate-gtk/nvim/vscode/zed-themes.py for EVERY theme
 currently installed in ~/.config/polybar/themes - the HANCORE themes'
 [colors] blocks written by hancore-theme-gen.py, plus any of the rice's
 own themes the user kept (they live in the same place, same format) -
@@ -10987,7 +11044,7 @@ def main():
     print("rice-gen-driver: %d themes (%d light)" % (len(names), len(light)))
 
     for gen in ("generate-vscode-themes.py", "generate-gtk-themes.py",
-                "generate-nvim-themes.py"):
+                "generate-nvim-themes.py", "generate-zed-themes.py"):
         path = os.path.join(repo, gen)
         if not os.path.isfile(path):
             print("rice-gen-driver: %s not found, skipping" % gen)
@@ -10997,7 +11054,7 @@ def main():
         if hasattr(mod, "LIGHT_THEMES"):
             mod.LIGHT_THEMES = light
         if hasattr(mod, "_vscode_gen"):
-            # generate-gtk/nvim re-exec generate-vscode-themes.py as their
+            # generate-gtk/nvim/zed re-exec generate-vscode-themes.py as their
             # shared color-resolution module - patch that copy too, since
             # the GTK generator reads LIGHT_THEMES from it at call time.
             mod._vscode_gen.THEMES = names
@@ -11014,7 +11071,7 @@ if [ -s "$RICEGEN_TMP/rice-gen-driver.py" ] \
    && python3 -I "$RICEGEN_TMP/rice-gen-driver.py" "$REPO_DIR" >/dev/null 2>&1; then
   log "Matching GTK (Rice-*), Neovim (rice-*) and VS Code themes generated."
 else
-  warn "GTK/Neovim/VS Code theme generation skipped/failed (run from a repo clone to enable it): python3 sway-build/rice-gen-driver.py \"$REPO_DIR\""
+  warn "GTK/Neovim/VS Code/Zed theme generation skipped/failed (run from a repo clone to enable it): python3 sway-build/rice-gen-driver.py \"$REPO_DIR\""
 fi
 rm -rf "$RICEGEN_TMP"
 # Now that the Rice-* GTK themes exist, point GTK at the active one (section 9
