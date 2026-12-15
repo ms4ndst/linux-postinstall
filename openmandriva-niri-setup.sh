@@ -8093,7 +8093,8 @@ RENAME_MODULES = {
 CMD_REWRITES = [
     (re.compile(r"^omarchy-menu power$"), "~/.local/bin/powermenu.sh"),
     (re.compile(r"^omarchy-menu( system)?$"), "~/.local/bin/app-menu.sh"),
-    (re.compile(r"^omarchy-launch-or-focus-tui (\S+)$"), r"kitty -e \1"),
+    # (wiremix is left to its own rule below - the first matching rule wins)
+    (re.compile(r"^omarchy-launch-or-focus-tui (?!wiremix$)(\S+)$"), r"kitty -e \1"),
     (re.compile(r"^omarchy-launch-floating-terminal-with-presentation omarchy-update$"),
      "~/.local/bin/software-update.sh"),
     (re.compile(r"^omarchy-launch-floating-terminal-with-presentation .*$"), "true"),
@@ -8118,10 +8119,11 @@ CMD_REWRITES = [
     # wiremix is a TUI mixer the rice doesn't install; point the volume
     # widget's left-click at pavucontrol (installed, floated by a WM
     # window-rule) instead. The HANCORE themes wrap it differently - bare
-    # `wiremix`, `alacritty --class=Wiremix -e wiremix`, or `kitty -e
-    # wiremix` - so catch any terminal wrapper, not just the alacritty one
-    # (the kitty form slipped through before and left a broken click).
-    (re.compile(r"^(?:(?:alacritty|kitty)(?: --class[= ]\S+)? -e )?wiremix$"),
+    # `wiremix`, `alacritty --class=Wiremix -e wiremix`, `kitty -e wiremix`
+    # or (current upstream, 56 modules) `omarchy-launch-or-focus-tui
+    # wiremix` - so catch every wrapper (the kitty and omarchy forms each
+    # slipped through once and left a broken click).
+    (re.compile(r"^(?:(?:alacritty|kitty)(?: --class[= ]\S+)? -e |omarchy-launch-or-focus-tui )?wiremix$"),
      "pavucontrol"),
     # pamixer isn't installed on Fedora/OM; route the volume module's right-click
     # (mute) and scroll (up/down) through osd-volume.sh, which uses wpctl and
