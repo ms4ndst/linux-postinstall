@@ -1470,7 +1470,7 @@ The previews are pictures rendered in advance with demo data, not live bars: the
 
 # 🗼 Tokyo bar themes
 
-Nine of this rice's own desktop themes (niri and Sway), each named after a place in Tokyo. They label the bar in Japanese; this is what the characters mean. Pick one in App Menu → Desktop Theme, under **Custom**.
+Sixteen of this rice's own desktop themes (niri and Sway), each named after a place in Tokyo. They label the bar in Japanese; this is what the characters mean. Pick one in App Menu → Desktop Theme, under **Custom**.
 
 ### The place sign
 
@@ -1487,6 +1487,13 @@ The sign at the far left is the place's name. Click it to open the theme picker.
 | `tokyo-ryogoku` | 両国 | Ryōgoku | both provinces | Sumo at the Kokugikan arena, and fireworks over the Sumida River |
 | `tokyo-yoyogi` | 代々木 | Yoyogi | trees of many generations | The forest around the Meiji Jingu shrine |
 | `tokyo-akihabara` | 秋葉原 | Akihabara | field of autumn leaves | Electric Town: yellow shop signs, arcades and anime |
+| `tokyo-ginza` | 銀座 | Ginza | silver guild (the old silver mint) | The luxury shopping avenue: black lacquer, gold trim and brushed silver |
+| `tokyo-harajuku` | 原宿 | Harajuku | post town on the plain | The *kawaii* (cute) fashion of Takeshita Street: every label its own pastel |
+| `tokyo-shiba-koen` | 芝公園 | Shiba Kōen | Shiba (lawn) Park | Tokyo Tower, orange and white against the night sky |
+| `tokyo-odaiba` | お台場 | Odaiba | the gun batteries (old sea forts) | The island in Tokyo Bay, with the colours of the Rainbow Bridge |
+| `tokyo-tsukiji` | 築地 | Tsukiji | built land (reclaimed from the sea) | The fish market: crushed ice, indigo shop curtains and salmon |
+| `tokyo-shimokitazawa` | 下北沢 | Shimokitazawa | lower northern marsh | Secondhand shops and record stores: worn denim and mustard stitching |
+| `tokyo-kagurazaka` | 神楽坂 | Kagurazaka | slope of sacred music (*kagura*) | The old geisha quarter after dark: black fences and paper lanterns |
 
 The literal meanings are those of the characters. Place names are often older than their spelling, so they don't always explain where a name comes from.
 
@@ -1524,7 +1531,7 @@ The date you get by clicking the clock uses 年 (year), 月 (month) and 日 (day
 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
 
 <details>
-<summary>Pictures of all nine bars</summary>
+<summary>Pictures of all sixteen bars</summary>
 
 `tokyo-shibuya`<br>
 <img src="waybar-previews/tokyo-shibuya.png" alt="The tokyo-shibuya bar" width="852">
@@ -1552,6 +1559,27 @@ The date you get by clicking the clock uses 年 (year), 月 (month) and 日 (day
 
 `tokyo-akihabara`<br>
 <img src="waybar-previews/tokyo-akihabara.png" alt="The tokyo-akihabara bar" width="852">
+
+`tokyo-ginza`<br>
+<img src="waybar-previews/tokyo-ginza.png" alt="The tokyo-ginza bar" width="852">
+
+`tokyo-harajuku`<br>
+<img src="waybar-previews/tokyo-harajuku.png" alt="The tokyo-harajuku bar" width="852">
+
+`tokyo-shiba-koen`<br>
+<img src="waybar-previews/tokyo-shiba-koen.png" alt="The tokyo-shiba-koen bar" width="852">
+
+`tokyo-odaiba`<br>
+<img src="waybar-previews/tokyo-odaiba.png" alt="The tokyo-odaiba bar" width="852">
+
+`tokyo-tsukiji`<br>
+<img src="waybar-previews/tokyo-tsukiji.png" alt="The tokyo-tsukiji bar" width="852">
+
+`tokyo-shimokitazawa`<br>
+<img src="waybar-previews/tokyo-shimokitazawa.png" alt="The tokyo-shimokitazawa bar" width="852">
+
+`tokyo-kagurazaka`<br>
+<img src="waybar-previews/tokyo-kagurazaka.png" alt="The tokyo-kagurazaka bar" width="852">
 
 </details>
 

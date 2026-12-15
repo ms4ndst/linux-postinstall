@@ -2994,6 +2994,204 @@ TOKYO_THEMES = {
 #clock { box-shadow: 0 0 5px alpha(#39ff88, 0.45); }
 """,
     },
+    # 銀座 Ginza - the silver mint turned luxury avenue: an 漆黒 lacquer-black
+    # shop front with 金 gold trim, the 和光 clock tower's gold for the current
+    # desktop, and brushed 銀 silver on the right with antique-gold labels.
+    "tokyo-ginza": {
+        "kanji": "銀座", "romaji": "GINZA", "layout": "capsules",
+        "palette": {
+            "base": "#141416", "mantle": "#0c0c0e",
+            "surface0": "#212125", "surface1": "#313137", "surface2": "#46464e",
+            "text": "#f1f1f3", "subtext": "#b3b5bd", "accent": "#d9b25f",
+            "red": "#c8505a", "green": "#8aa886", "yellow": "#e3c272",
+            "blue": "#7f95b5", "cyan": "#9dbcc6", "teal": "#86a8a4",
+            "orange": "#cf9457", "pink": "#d3a3ab", "lavender": "#aaa6c4",
+            "star_cyan": "#c0c6ce", "star_pink": "#d9b25f", "star_blue": "#7f95b5",
+        },
+        "label": "#634510", "clock_label": "#d9b25f",
+        "css": {
+            "L_BG": "linear-gradient(180deg, #2b2b30, #121214)", "L_FG": "#f1f1f3",
+            "L_BORDER": "#d9b25f",
+            "C_BG": "#141416", "C_BORDER": "alpha(#c0c6ce, 0.6)",
+            "WS_FG": "#dfe2e7", "WS_EMPTY": "alpha(#dfe2e7, 0.35)",
+            "WS_ACT_BG": "#d9b25f", "WS_ACT_FG": "#141416",
+            "R_BG": "linear-gradient(180deg, #f2f3f5, #c9cdd4)", "R_FG": "#1b1b1f",
+            "R_BORDER": "alpha(#ffffff, 0.7)",
+            "WARN": "#7d3c00", "CRIT": "#a01525",
+        },
+    },
+    # 原宿 Harajuku - Takeshita Street's kawaii fashion and rainbow candy
+    # floss: every stat its own pastel (檸檬 lemon, 桃 peach, 藤 wisteria, 薄荷
+    # mint, 空 sky, 杏 apricot) with 茄子紺 aubergine text.
+    "tokyo-harajuku": {
+        "kanji": "原宿", "romaji": "KAWAII", "layout": "pills",
+        "palette": {
+            "base": "#2d2140", "mantle": "#21182f",
+            "surface0": "#3c2d54", "surface1": "#4e3b6b", "surface2": "#634d85",
+            "text": "#fff3fb", "subtext": "#cdb9dc", "accent": "#ff8fc8",
+            "red": "#ff6b8e", "green": "#a5ecc5", "yellow": "#ffeb99",
+            "blue": "#a6ccff", "cyan": "#a9eef0", "teal": "#8fe3d0",
+            "orange": "#ffc09a", "pink": "#ffb3d9", "lavender": "#d4bbff",
+            "star_cyan": "#a9eef0", "star_pink": "#ff8fc8", "star_blue": "#a6ccff",
+        },
+        "label": "#8a1f6a", "clock_label": "#8a1f6a",
+        "css": {
+            "PILL_BG": "#fff3fb", "PILL_FG": "#3a2352",
+            "PILL_BORDER": "alpha(#ffffff, 0.8)",
+            "PILL_SHADOW": "0 1px 3px alpha(#000000, 0.35)",
+            "PLACE_BG": "linear-gradient(90deg, #ffb3d9, #d4bbff, #a6ccff)",
+            "PLACE_FG": "#3a2352", "PLACE_BORDER": "#ffffff",
+            "CLOCK_BG": "#ffffff", "CLOCK_FG": "#3a2352", "CLOCK_BORDER": "#ff8fc8",
+            "WS_FG": "#3a2352", "WS_EMPTY": "alpha(#3a2352, 0.35)",
+            "WS_ACT_BG": "#ff8fc8", "WS_ACT_FG": "#3a2352",
+            "WARN": "#8a3a00", "CRIT": "#a8002f",
+        },
+        "extra_css": """
+#custom-weather { background: #ffeb99; color: #3a2352; }
+#custom-hayabune { background: #ffc4e1; color: #3a2352; }
+#custom-claude-context { background: #dccaff; color: #3a2352; }
+#cpu { background: #b5f0d0; color: #3a2352; }
+#memory { background: #b9e6ff; color: #3a2352; }
+#pulseaudio { background: #ffd0b3; color: #3a2352; }
+#network { background: #e3f5a8; color: #3a2352; }
+#battery { background: #ffc4e1; color: #3a2352; }
+#custom-claude-context.critical,
+#custom-claude-context.halfday { color: #a8002f; }
+#battery.warning:not(.charging),
+#battery.critical:not(.charging) { background: #ff6b8e; color: #2d0f1c; }
+""",
+    },
+    # 芝公園 Shiba Park - Tokyo Tower lit up at night: 黄丹 international
+    # orange with white trim on the left, orange lights on a 濃紺 night sky
+    # everywhere else.
+    "tokyo-shiba-koen": {
+        "kanji": "芝公園", "romaji": "TOKYO TOWER", "layout": "capsules",
+        "palette": {
+            "base": "#0e1428", "mantle": "#080c1a",
+            "surface0": "#18203c", "surface1": "#253052", "surface2": "#36436c",
+            "text": "#fff4ea", "subtext": "#a9b2cf", "accent": "#ff6a1f",
+            "red": "#f0413a", "green": "#6fc08b", "yellow": "#ffc857",
+            "blue": "#5a82d6", "cyan": "#74bfe0", "teal": "#5cb5ad",
+            "orange": "#ff6a1f", "pink": "#ff9f8a", "lavender": "#a7a3e0",
+            "star_cyan": "#ffc857", "star_pink": "#ff6a1f", "star_blue": "#5a82d6",
+        },
+        "label": "#ff8a4a", "clock_label": "#fff0c2",
+        "css": {
+            "L_BG": "linear-gradient(90deg, #a82c00, #c43f08)", "L_FG": "#ffffff",
+            "L_BORDER": "#ffffff",
+            "C_BG": "#0e1428", "C_BORDER": "alpha(#ff6a1f, 0.7)",
+            "WS_FG": "#ffd9c2", "WS_EMPTY": "alpha(#ffd9c2, 0.35)",
+            "WS_ACT_BG": "#ff6a1f", "WS_ACT_FG": "#0e1428",
+            "R_BG": "linear-gradient(90deg, #0e1428, #1f2b52)", "R_FG": "#fff4ea",
+            "R_BORDER": "alpha(#ff6a1f, 0.7)",
+            "WARN": "#ffc857", "CRIT": "#ff7d75",
+        },
+    },
+    # お台場 Odaiba - the island in Tokyo Bay: 深海 deep-sea water on the left,
+    # a sea-foam current desktop, and the Rainbow Bridge's lights in pale
+    # colors across the right.
+    "tokyo-odaiba": {
+        "kanji": "お台場", "romaji": "TOKYO BAY", "layout": "capsules",
+        "palette": {
+            "base": "#0b2233", "mantle": "#071824",
+            "surface0": "#123247", "surface1": "#1c455f", "surface2": "#2a5c7b",
+            "text": "#eafaff", "subtext": "#9fc3d1", "accent": "#3fd6cf",
+            "red": "#f0647a", "green": "#7fdca4", "yellow": "#ffe08a",
+            "blue": "#58a6e8", "cyan": "#5fe0e6", "teal": "#3fd6cf",
+            "orange": "#ffae78", "pink": "#ff9fc0", "lavender": "#b6a8f0",
+            "star_cyan": "#5fe0e6", "star_pink": "#ff9fc0", "star_blue": "#58a6e8",
+        },
+        "label": "#0a5878", "clock_label": "#8ff5ee",
+        "css": {
+            "L_BG": "linear-gradient(90deg, #0a3a5c, #0a687a)", "L_FG": "#ffffff",
+            "L_BORDER": "alpha(#8ff5ee, 0.5)",
+            "C_BG": "#0b2233", "C_BORDER": "alpha(#3fd6cf, 0.6)",
+            "WS_FG": "#bdf1ee", "WS_EMPTY": "alpha(#bdf1ee, 0.35)",
+            "WS_ACT_BG": "#3fd6cf", "WS_ACT_FG": "#0b2233",
+            "R_BG": "linear-gradient(90deg, #ffd3dd, #ffe3c4, #fdf6c3, #cdf3d4, #c6e9fb, #dcd3fa)",
+            "R_FG": "#0b2233", "R_BORDER": "alpha(#ffffff, 0.7)",
+            "WARN": "#8a3f00", "CRIT": "#a8122f",
+        },
+    },
+    # 築地 Tsukiji - the fish market: crushed-ice pills with 藍 indigo text, an
+    # indigo 暖簾 noren curtain for the sign and the clock, and 鮭 salmon for
+    # the labels and the current desktop.
+    "tokyo-tsukiji": {
+        "kanji": "築地", "romaji": "FISH MARKET", "layout": "pills",
+        "palette": {
+            "base": "#13233a", "mantle": "#0d1929",
+            "surface0": "#1d3350", "surface1": "#2a4669", "surface2": "#3b5c84",
+            "text": "#eef6fa", "subtext": "#a9bfd1", "accent": "#fa8a6b",
+            "red": "#e2504a", "green": "#86b98c", "yellow": "#f0cf7a",
+            "blue": "#5b8ec4", "cyan": "#8fcbdc", "teal": "#6fb3b0",
+            "orange": "#fa8a6b", "pink": "#f7b3a4", "lavender": "#a8afd8",
+            "star_cyan": "#8fcbdc", "star_pink": "#fa8a6b", "star_blue": "#5b8ec4",
+        },
+        "label": "#b5381c", "clock_label": "#ffb59e",
+        "css": {
+            "PILL_BG": "linear-gradient(180deg, #f6fbfd, #dbe9f0)", "PILL_FG": "#16304f",
+            "PILL_BORDER": "alpha(#ffffff, 0.8)",
+            "PILL_SHADOW": "0 1px 3px alpha(#000000, 0.35)",
+            "PLACE_BG": "#1d4477", "PLACE_FG": "#ffffff", "PLACE_BORDER": "#dbe9f0",
+            "CLOCK_BG": "#1d4477", "CLOCK_FG": "#ffffff", "CLOCK_BORDER": "#dbe9f0",
+            "WS_FG": "#16304f", "WS_EMPTY": "alpha(#16304f, 0.35)",
+            "WS_ACT_BG": "#fa8a6b", "WS_ACT_FG": "#13233a",
+            "WARN": "#8f4700", "CRIT": "#b01225",
+        },
+    },
+    # 下北沢 Shimokitazawa - secondhand shops, record stores and tiny live
+    # houses: worn 縹 denim pills with cream lettering, 芥子 mustard labels
+    # like jeans stitching, and a rust-red 錆 shop sign.
+    "tokyo-shimokitazawa": {
+        "kanji": "下北沢", "romaji": "VINTAGE", "layout": "pills",
+        "palette": {
+            "base": "#1c2733", "mantle": "#141c26",
+            "surface0": "#283747", "surface1": "#37495d", "surface2": "#4a6079",
+            "text": "#f6ecd6", "subtext": "#bcbfb9", "accent": "#e3ab3f",
+            "red": "#c4533a", "green": "#8fa262", "yellow": "#e3ab3f",
+            "blue": "#6d93b8", "cyan": "#86b5b8", "teal": "#5f9d97",
+            "orange": "#d97e3f", "pink": "#d99a8b", "lavender": "#a497b8",
+            "star_cyan": "#86b5b8", "star_pink": "#c4533a", "star_blue": "#6d93b8",
+        },
+        "label": "#f7c65c", "clock_label": "#7a2f14",
+        "css": {
+            "PILL_BG": "linear-gradient(180deg, #3a5774, #2f4963)", "PILL_FG": "#f9f0dc",
+            "PILL_BORDER": "alpha(#f7c65c, 0.55)",
+            "PILL_SHADOW": "0 1px 3px alpha(#000000, 0.45)",
+            "PLACE_BG": "#a63f24", "PLACE_FG": "#f9f0dc", "PLACE_BORDER": "#e3ab3f",
+            "CLOCK_BG": "#e3ab3f", "CLOCK_FG": "#2a1c10", "CLOCK_BORDER": "#f9f0dc",
+            "WS_FG": "#f9f0dc", "WS_EMPTY": "alpha(#f9f0dc, 0.35)",
+            "WS_ACT_BG": "#e3ab3f", "WS_ACT_FG": "#1c2733",
+            "WARN": "#ffd27a", "CRIT": "#ffc0b0",
+        },
+    },
+    # 神楽坂 Kagurazaka - the old geisha quarter's stone lanes after dark:
+    # 黒塀 black-fence pills edged in lamplight, a glowing 提灯 paper lantern
+    # as the sign, and a 蘇芳 sappanwood-red clock.
+    "tokyo-kagurazaka": {
+        "kanji": "神楽坂", "romaji": "LANTERNS", "layout": "pills",
+        "palette": {
+            "base": "#1a1412", "mantle": "#110d0b",
+            "surface0": "#2a211d", "surface1": "#3c302a", "surface2": "#54443b",
+            "text": "#f7e9cf", "subtext": "#c2ab90", "accent": "#f2a541",
+            "red": "#c04a50", "green": "#93a06a", "yellow": "#f6c667",
+            "blue": "#7d8fb0", "cyan": "#92b3ae", "teal": "#7a9f94",
+            "orange": "#f2a541", "pink": "#d99a94", "lavender": "#a891b0",
+            "star_cyan": "#f6c667", "star_pink": "#c04a50", "star_blue": "#7d8fb0",
+        },
+        "label": "#f2a541", "clock_label": "#f6c667",
+        "css": {
+            "PILL_BG": "#1f1815", "PILL_FG": "#f7e9cf",
+            "PILL_BORDER": "alpha(#f2a541, 0.5)",
+            "PILL_SHADOW": "0 1px 4px alpha(#f2a541, 0.3)",
+            "PLACE_BG": "linear-gradient(180deg, #fdebb8, #f2a541)", "PLACE_FG": "#3a1a0c",
+            "PLACE_BORDER": "#fdebb8",
+            "CLOCK_BG": "#7d2233", "CLOCK_FG": "#fbeedb", "CLOCK_BORDER": "alpha(#f6c667, 0.7)",
+            "WS_FG": "#f7e9cf", "WS_EMPTY": "alpha(#f7e9cf, 0.3)",
+            "WS_ACT_BG": "#f2a541", "WS_ACT_FG": "#1a1412",
+            "WARN": "#f6c667", "CRIT": "#ff8a80",
+        },
+    },
 }
 
 TOKYO_STATS = ["custom/weather", "custom/hayabune", "custom/claude-context", "cpu", "memory", "pulseaudio", "network",
