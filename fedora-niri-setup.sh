@@ -3764,8 +3764,36 @@ if [ -t 0 ] && [ -t 1 ]; then
   printf '\033[?1003h\033[?1006h'
   trap 'printf "\033[?1003l\033[?1006l"' EXIT
 fi
-mouse_pos() { xdotool getmouselocation --shell 2>/dev/null | awk -F= '/^X=/{x=$2} /^Y=/{y=$2} END{print x, y}'; }
+# The xdotool poll is X11-only: under Wayland it reads XWayland's idea of the
+# pointer, which only updates over X11 windows and can jump on its own.
+if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+  mouse_pos() { :; }
+else
+  mouse_pos() { xdotool getmouselocation --shell 2>/dev/null | awk -F= '/^X=/{x=$2} /^Y=/{y=$2} END{print x, y}'; }
+fi
 LAST_POS="$(mouse_pos)"
+
+# Opening (and going fullscreen) under a still pointer makes the terminal
+# report a motion event - "\e[<35;col;rowM" - with no real movement, which
+# closed the screensaver ~2 s after Mod+Escape. So motion reports only dismiss
+# it once SETTLE_MS have passed AND the pointer cell differs from the last one
+# seen; keys, clicks and scrolling dismiss immediately.
+SETTLE_MS=1500
+START_MS=$(( $(date +%s%N) / 1000000 ))
+LAST_CELL=""
+dismisses() {  # $1 = the bytes just read from stdin
+  if [[ $1 =~ ^$'\e'\[\<([0-9]+)\;([0-9]+)\;([0-9]+)[Mm] ]]; then
+    local b=${BASH_REMATCH[1]} cell="${BASH_REMATCH[2]};${BASH_REMATCH[3]}"
+    if (( (b & 32) && (b & 3) == 3 )); then   # motion, no button held
+      local now=$(( $(date +%s%N) / 1000000 ))
+      if (( now - START_MS < SETTLE_MS )) || [ -z "$LAST_CELL" ] || [ "$cell" = "$LAST_CELL" ]; then
+        LAST_CELL=$cell
+        return 1
+      fi
+    fi
+  fi
+  return 0
+}
 
 while true; do
   # tte plays one effect to completion (several seconds) before returning,
@@ -3786,9 +3814,14 @@ while true; do
   TTE_PID=$!
 
   while kill -0 "$TTE_PID" 2>/dev/null; do
-    if read -t 0.2 -n 1 -s; then
-      kill "$TTE_PID" 2>/dev/null
-      exit 0
+    if read -t 0.2 -n 1 -s KEY; then
+      REST=""
+      # An escape sequence (mouse report, arrow key...) arrives all at once.
+      [ "$KEY" = $'\e' ] && read -t 0.05 -s REST
+      if dismisses "$KEY$REST"; then
+        kill "$TTE_PID" 2>/dev/null
+        exit 0
+      fi
     fi
     CUR_POS="$(mouse_pos)"
     if [ -n "$CUR_POS" ] && [ "$CUR_POS" != "$LAST_POS" ]; then
