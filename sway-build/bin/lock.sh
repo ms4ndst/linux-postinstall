@@ -3,24 +3,39 @@
 # seeded from github.com/catppuccin/swaylock) over a blurred live screenshot,
 # with a random fortune quote baked in below the indicator - and, when the
 # binary is swaylock-effects, a live clock at center.
-# Two ways in:
-#   lock.sh         lock NOW (Mod+l, App Menu, power menu, swayidle's
-#                   before-sleep). swaylock -f returns only once the session
-#                   is locked, so swayidle -w holds suspend until it really is.
-#   lock.sh --idle  swayidle's idle timeout: show the block-art screensaver as
-#                   a pre-lock stage, then lock when it is dismissed or after
-#                   IDLE_GRACE seconds, whichever comes first.
-# The screensaver is an ordinary window - compositor keybinds still work under
-# it and nothing can draw on top of a real lock - so it must never stand in
-# for the lock itself. Any other argument (e.g. the old --with-screensaver)
-# locks immediately.
+# Ways in:
+#   lock.sh                Mod+l, App Menu, power menu: close the screensaver
+#                          if it is up, lock NOW, then turn the displays off -
+#                          any input wakes them straight into the password
+#                          prompt (Omarchy's model).
+#   lock.sh --now          swayidle's before-sleep: lock NOW, displays untouched.
+#                          swaylock -f returns only once the session is locked,
+#                          so swayidle -w holds suspend until it really is.
+#   lock.sh --idle         swayidle's lock timeout: close the screensaver, lock.
+#   lock.sh --screensaver  swayidle's screensaver timeout: start the block-art
+#                          screensaver unless already locked or already up. It
+#                          is NOT a lock: dismissing it (any input) before the
+#                          lock timeout simply returns to the desktop, and the
+#                          idle lock timer restarts with the activity.
+# Nothing can draw on top of a real lock, so the screensaver only ever runs
+# BEFORE it, never behind it. Any other argument (e.g. the old
+# --with-screensaver) locks immediately.
 RUN="${XDG_RUNTIME_DIR:-/tmp}"
-STAMP="$RUN/lock.sh.locked"   # when the last lock started (ns since epoch)
-IDLE_GRACE=60
 LOCKCFG="$HOME/.config/swaylock/config"
 locked() { pgrep -x swaylock >/dev/null 2>&1; }
+SAVER='kitty --class Screensaver'
+
+if [ "${1:-}" = "--screensaver" ]; then
+  locked && exit 0
+  pgrep -f "$SAVER" >/dev/null 2>&1 && exit 0
+  exec $SAVER -e "$HOME/.local/bin/screensaver.sh"
+fi
+
 locked && exit 0
-START="$(date +%s%N)"
+# Close the screensaver first, so the blurred background below is the desktop.
+if pkill -f "$SAVER" 2>/dev/null; then
+  for _ in 1 2 3 4 5 6 7 8; do pgrep -f "$SAVER" >/dev/null 2>&1 || break; sleep 0.1; done
+fi
 
 # NOTE: do NOT blank the displays with an explicit sway power-off:
 # `swaymsg "output * power off"` has NO wake-on-input (only swayidle's
@@ -67,24 +82,6 @@ while read -r name w h; do
 done < <(swaymsg -t get_outputs 2>/dev/null | \
          jq -r '.[] | select(.active) | "\(.name) \(.current_mode.width) \(.current_mode.height)"')
 
-# --idle: the screensaver first. The backgrounds above were captured before it
-# opened (the blurred desktop, not the screensaver), so the lock below starts
-# the moment it ends.
-if [ "${1:-}" = "--idle" ]; then
-  kitty --class Screensaver -e ~/.local/bin/screensaver.sh &
-  ss=$!
-  for _ in $(seq $((IDLE_GRACE * 4))); do
-    kill -0 "$ss" 2>/dev/null || break
-    # Locked by another path meanwhile (before-sleep, the keybind) - and maybe
-    # already unlocked again: this idle cycle is over, don't lock twice.
-    if locked || [ "$(cat "$STAMP" 2>/dev/null || echo 0)" -gt "$START" ]; then
-      kill "$ss" 2>/dev/null
-      exit 0
-    fi
-    sleep 0.25
-  done
-  kill "$ss" 2>/dev/null
-fi
 
 # Serialize the actual locking: a concurrent call (the idle deadline racing
 # before-sleep or the keybind) waits here, then finds swaylock running.
@@ -92,7 +89,6 @@ exec 9>"$RUN/lock.sh.lock"
 # A timeout must still lock (fail secure), never give up unlocked.
 flock -w 30 9 || :
 locked && exit 0
-date +%s%N > "$STAMP"
 
 # swaylock-effects (the fork with the live --clock) takes priority when the
 # binary supports it; plain swaylock uses the same backgrounds, just without
@@ -116,4 +112,18 @@ elif command -v swaylock >/dev/null 2>&1; then
 else
   echo "lock.sh: swaylock is not installed" >&2
   exit 1
+fi
+
+# Explicit lock: displays off once the lock is up. `output * power off` has no
+# wake-on-input in sway, so a short-lived swayidle does it: off after 10 s
+# without input, back on at the next input, until the lock is gone.
+if [ -z "${1:-}" ] && locked && command -v swayidle >/dev/null 2>&1; then
+  (
+    swayidle timeout 10 'swaymsg "output * power off"' \
+             resume 'swaymsg "output * power on"' &
+    si=$!
+    while locked; do sleep 1; done
+    kill "$si" 2>/dev/null
+    swaymsg "output * power on" >/dev/null 2>&1
+  ) >/dev/null 2>&1 9>&- &
 fi

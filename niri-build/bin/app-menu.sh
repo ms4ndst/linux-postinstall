@@ -15,6 +15,7 @@ LABELS=(
   $'  Set Screensaver Text/Image'
   $'  Preview Screensaver'
   $'  Set Screensaver Timeout'
+  $'\U000f033e  Set Lock Timeout'
   $'\U000f0379  Set Display Off Timeout'
   $'\uf11c  Keyboard Backlight Timeout'
   $'\uf0eb  Keyboard Backlight Effect'
@@ -46,6 +47,7 @@ COMMANDS=(
   "kitty --class AppMenuTask -e ~/.local/bin/set-screensaver-text.sh"
   "kitty --class Screensaver -e ~/.local/bin/screensaver.sh"
   "~/.local/bin/set-screensaver-timeout.sh"
+  "~/.local/bin/set-screensaver-timeout.sh --lock"
   "~/.local/bin/set-screensaver-timeout.sh --display"
   "~/.local/bin/set-kbd-backlight-timeout.sh"
   "~/.local/bin/kbd-backlight-fx.sh"

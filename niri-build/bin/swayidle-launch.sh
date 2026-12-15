@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
 # Idle management for the Niri rice via swayidle (it speaks the wayland idle
 # protocol niri implements). Timings:
-#   - screensaver after SS_MIN minutes idle, then the lock when it is dismissed
-#     or a minute later (lock.sh --idle)
+#   - screensaver after SS_MIN minutes idle (lock.sh --screensaver); it is not
+#     a lock - any input dismisses it back to the desktop
+#   - lock after LOCK_MIN minutes idle (lock.sh --idle), a separate timer also
+#     counted from when you went idle, so dismissing the screensaver before
+#     then (activity) cancels the pending lock (Omarchy's model)
 #   - power the displays off after OFF_MIN minutes idle (default: 30min after
 #     the screensaver); power back on when activity resumes
 #   - before sleep: lock first so resume lands on the lock screen
-# SS_MIN is read from ~/.config/rice/screensaver-timeout (a single integer, in
-# minutes; 0 = never auto-lock). Default 20 when the file is missing/empty.
-# Change it from the App Menu ("Set Screensaver Timeout") or
-# ~/.local/bin/set-screensaver-timeout.sh, which rewrites that file and re-runs
-# this script to apply the new timeout immediately.
+# Each is a single integer of minutes in ~/.config/rice/ (0 = never):
+#   screensaver-timeout  SS_MIN   default 20
+#   lock-timeout         LOCK_MIN default SS_MIN + 1 (never when SS_MIN is 0,
+#                                 the old "0 = never auto-lock")
+#   display-off-timeout  OFF_MIN  default SS_MIN + 30 (50 when SS_MIN is 0)
+# Change them from the App Menu ("Set Screensaver/Lock/Display Off Timeout",
+# all set-screensaver-timeout.sh), which rewrites the file and re-runs this
+# script to apply the new timeout immediately.
 # niri does not re-run startup spawns on reload, but this is also callable
 # directly, so single-instance it first.
 # The idle context inherits niri's login-time PATH, which may not include
@@ -25,6 +31,14 @@ SS_MIN=20
 if [ -r "$CONF" ]; then
   v=$(tr -dc '0-9' < "$CONF" | head -c 4)
   [ -n "$v" ] && SS_MIN=$((10#$v))
+fi
+
+# --- idle lock timeout (minutes of idle; 0 = never) ---
+LOCK_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/rice/lock-timeout"
+if [ "$SS_MIN" -gt 0 ]; then LOCK_MIN=$((SS_MIN + 1)); else LOCK_MIN=0; fi
+if [ -r "$LOCK_CONF" ]; then
+  v=$(tr -dc '0-9' < "$LOCK_CONF" | head -c 4)
+  [ -n "$v" ] && LOCK_MIN=$((10#$v))
 fi
 
 # --- display power-off timeout (minutes of idle; 0 = never) ---
@@ -92,13 +106,15 @@ for _ in 1 2 3 4 5; do pgrep -x swayidle >/dev/null 2>&1 || break; sleep 0.1; do
 
 # -w makes swayidle wait for EVERY command, and its event loop is stuck while
 # it waits. before-sleep relies on that (lock.sh returns once swaylock -f has
-# locked), but the idle lock is backgrounded (&): it runs the screensaver for
-# up to a minute, and a blocked loop would also skip the display power-off.
-# Build the argument list so a timeout of 0 cleanly disables the screensaver/
-# lock while still keeping display power-off and lock-before-sleep.
+# locked); the screensaver and the idle lock are backgrounded (&) so a running
+# screensaver or a slow lock never blocks the other timers.
+# A timeout of 0 drops that entry; lock-before-sleep always stays.
 args=( -w )
 if [ "$SS_MIN" -gt 0 ]; then
-  args+=( timeout "$((SS_MIN * 60))" "$HOME/.local/bin/lock.sh --idle &" )
+  args+=( timeout "$((SS_MIN * 60))" "$HOME/.local/bin/lock.sh --screensaver &" )
+fi
+if [ "$LOCK_MIN" -gt 0 ]; then
+  args+=( timeout "$((LOCK_MIN * 60))" "$HOME/.local/bin/lock.sh --idle &" )
 fi
 if [ "$OFF_MIN" -gt 0 ]; then
   args+=( timeout "$((OFF_MIN * 60))" 'niri msg action power-off-monitors' \
@@ -108,6 +124,6 @@ if [ "$KBD_SW" -eq 1 ]; then
   args+=( timeout "$KBD_SECS" "brightnessctl -q -d '*kbd_backlight*' -s set 0" \
           resume "brightnessctl -q -d '*kbd_backlight*' -r" )
 fi
-args+=( before-sleep "$HOME/.local/bin/lock.sh" )
+args+=( before-sleep "$HOME/.local/bin/lock.sh --now" )
 
 exec swayidle "${args[@]}"
