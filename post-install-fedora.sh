@@ -3469,6 +3469,7 @@ install_communication() {
     install_discord
     install_telegram
     install_teams
+    install_rusty_teams
 }
 
 # Signal Desktop - confirmed no rpm/yum repo exists anywhere (the commonly-
@@ -3517,6 +3518,45 @@ install_teams() {
     curl -1sLf -o /etc/yum.repos.d/teams-for-linux.repo https://repo.teamsforlinux.de/rpm/teams-for-linux.repo 2>/dev/null
     pm_update
     safe_install teams-for-linux
+}
+
+# Rusty Teams (github.com/danieldaeschle/rusty-teams) - a fast, native (Rust,
+# no Electron) Microsoft Teams chat client. No repo; each GitHub release ships
+# an x86_64 RPM. Its Requires are all library sonames (libglib/libpulse/
+# libxkbcommon...), not package names, so plain dnf resolves them on both
+# Fedora and OpenMandriva. The binary is /usr/bin/teams - no clash with
+# teams-for-linux. Latest stable release only (nightlies are prereleases).
+install_rusty_teams() {
+    if rpm -q rusty-teams &>/dev/null; then
+        SKIPPED_PACKAGES+=("rusty-teams"); ((TOTAL_SKIPPED++)); log INFO "Already installed: rusty-teams"; return 0
+    fi
+    if [ "$(uname -m)" != x86_64 ]; then
+        FAILED_PACKAGES+=("rusty-teams"); ((TOTAL_FAILED++))
+        log WARNING "Rusty Teams ships x86_64 Linux builds only - skipped on $(uname -m)"
+        return 1
+    fi
+    log INFO "Installing Rusty Teams (RPM from GitHub releases)..."
+    local url tmpd
+    url=$(curl -fsSL https://api.github.com/repos/danieldaeschle/rusty-teams/releases/latest 2>/dev/null \
+          | grep -o '"browser_download_url": *"[^"]*linux-x86_64\.rpm"' | head -1 | sed 's/.*"\(https[^"]*\)"/\1/')
+    if [ -z "$url" ]; then
+        FAILED_PACKAGES+=("rusty-teams"); ((TOTAL_FAILED++))
+        log WARNING "No Rusty Teams RPM in the latest release - get it from https://github.com/danieldaeschle/rusty-teams/releases"
+        return 1
+    fi
+    tmpd=$(mktemp -d)
+    if curl -fsSL -o "$tmpd/rusty-teams.rpm" "$url" \
+        && dnf install -y "$tmpd/rusty-teams.rpm" >/dev/null 2>&1 \
+        && rpm -q rusty-teams &>/dev/null; then
+        rm -rf "$tmpd"
+        INSTALLED_PACKAGES+=("rusty-teams"); ((TOTAL_INSTALLED++))
+        log SUCCESS "Installed: Rusty Teams (launch 'teams' or Rusty Teams from the app launcher)"
+        return 0
+    fi
+    rm -rf "$tmpd"
+    FAILED_PACKAGES+=("rusty-teams"); ((TOTAL_FAILED++))
+    log WARNING "Rusty Teams install failed - get the RPM from https://github.com/danieldaeschle/rusty-teams/releases and: sudo dnf install ./rusty-teams-*.rpm"
+    return 1
 }
 
 # ========== DESKTOP APPS ==========
@@ -3901,11 +3941,12 @@ show_communication_menu() {
     ui_item 3 "Discord"
     ui_item 4 "Telegram"
     ui_item 5 "Teams"
+    ui_item 6 "Rusty Teams (native Teams chat client)"
     echo
     ui_item 0 "Back to Main Menu"
     echo
     ui_rule
-    printf "  ${MAUVE}${BOLD}❯${NC} ${LAVENDER}Choose ${DIM}[0-5]${NC}${LAVENDER}: ${NC}"
+    printf "  ${MAUVE}${BOLD}❯${NC} ${LAVENDER}Choose ${DIM}[0-6]${NC}${LAVENDER}: ${NC}"
 }
 
 show_system_utils_menu() {
@@ -4144,6 +4185,7 @@ main() {
                     3) reset_tracking; install_discord;   display_summary; prompt_menu_category "Communication" "internet-group-chat" "Communication Apps" "${INSTALLED_PACKAGES[@]}" "${SKIPPED_PACKAGES[@]}";;
                     4) reset_tracking; install_telegram;  display_summary; prompt_menu_category "Communication" "internet-group-chat" "Communication Apps" "${INSTALLED_PACKAGES[@]}" "${SKIPPED_PACKAGES[@]}";;
                     5) reset_tracking; install_teams;     display_summary; prompt_menu_category "Communication" "internet-group-chat" "Communication Apps" "${INSTALLED_PACKAGES[@]}" "${SKIPPED_PACKAGES[@]}";;
+                    6) reset_tracking; install_rusty_teams;display_summary; prompt_menu_category "Communication" "internet-group-chat" "Communication Apps" "${INSTALLED_PACKAGES[@]}" "${SKIPPED_PACKAGES[@]}";;
                     *) log ERROR "Invalid choice"; sleep 2 ;;
                 esac
                 ;;

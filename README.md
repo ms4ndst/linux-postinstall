@@ -539,6 +539,7 @@ Option `31` opens a 5-item sub-menu (**Zoom is not included** — dropped entire
 | Discord | RPM Fusion nonfree, natively — better than a Flatpak fallback |
 | Telegram Desktop | RPM Fusion free, natively |
 | Teams (teams-for-linux) | Its own real dnf repo (`repo.teamsforlinux.de/rpm`) |
+| Rusty Teams | x86_64 RPM from the latest GitHub release (`danieldaeschle/rusty-teams`) — a native Rust Teams chat client, no Electron; no repo exists, so it does not auto-update with `dnf upgrade` |
 
 ---
 
