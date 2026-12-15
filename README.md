@@ -1471,6 +1471,8 @@ The previews are pictures rendered in advance with demo data, not live bars: the
 
 All three rices ship an Omarchy-style **App Menu**: a floating rofi list (themed by the active `~/.config/rofi/current.rasi`) that gathers the rice's own utility scripts in one place. Open it with **`Mod+Alt+Space`**. Bar themes that have a menu button open it too. Type to filter and press Enter to run an item. The menu is `~/.local/bin/app-menu.sh`. The OpenMandriva ports ship the same menu as their Fedora sibling.
 
+The items are grouped: the menu first lists **Appearance**, **Screensaver & Lock**, **Power & Keyboard** (just **Power** on i3), **Tools**, **AI** and **System**, and each opens its own list. **Back** or Esc returns to the groups; Esc on the groups closes the menu. (The screenshots below show the older single list.)
+
 <table>
   <tr>
     <th>niri</th>
@@ -1496,7 +1498,7 @@ Items marked 🖥️ open in their own small floating kitty window because they 
 | **Set Screensaver Text/Image** 🖥️ | Choose the text or image the screensaver shows. | ✅ | ✅ | ✅ |
 | **Preview Screensaver** | Run the screensaver now in a fullscreen kitty window. Any key or mouse movement dismisses it. | ✅ | ✅ | ✅ |
 | **Set Screensaver Timeout** | Choose how many idle minutes pass before the screensaver appears (0 = never). It isn't a lock: any key or mouse movement dismisses it back to the desktop. | ✅ | ✅ | — |
-| **Set Lock Timeout** | Choose how many idle minutes pass before the screen locks (0 = never). It counts from when you went idle, like the screensaver's timeout, so dismissing the screensaver before then cancels the lock. Default: 1 minute after the screensaver. | ✅ | ✅ | — |
+| **Set Lock Timeout** | Choose when the screen locks: a number of seconds after the screensaver starts (10 s, 30 s, 1 min, 5 min or your own), or a number of idle minutes, or never. Any input before then, such as dismissing the screensaver, cancels the lock. Default: 1 minute after the screensaver. | ✅ | ✅ | — |
 | **Set Display Off Timeout** | Choose how many idle minutes pass before the displays power off (0 = never). Any input wakes them. Default: 30 minutes after the screensaver. | ✅ | ✅ | — |
 | **Keyboard Backlight Timeout** | Choose how many idle seconds pass before the keyboard backlight turns off (0 = never). On Dell laptops it uses the firmware timer, otherwise swayidle. | ✅ | ✅ | — |
 | **Keyboard Backlight Effect** | Choose a backlight effect: `off`, `notify` (blinks on notifications), `breathe`, `caffeine` (pulses while Caffeine is on), `micmute`, `capslock` or `disk` (activity indicators). Your choice is restored at login. | ✅ | ✅ | — |

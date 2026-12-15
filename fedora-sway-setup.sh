@@ -3788,7 +3788,7 @@ cat > "$BIN/swayidle-launch.sh" <<'RICE_EOF'
 # Idle management for the Sway rice via swayidle. Timings:
 #   - screensaver after SS_MIN minutes idle (lock.sh --screensaver); it is not
 #     a lock - any input dismisses it back to the desktop
-#   - lock after LOCK_MIN minutes idle (lock.sh --idle), a separate timer also
+#   - lock after LOCK_SECS seconds idle (lock.sh --idle), a separate timer also
 #     counted from when you went idle, so dismissing the screensaver before
 #     then (activity) cancels the pending lock (Omarchy's model)
 #   - power the displays off after OFF_MIN minutes idle (default: 30min after
@@ -3796,8 +3796,10 @@ cat > "$BIN/swayidle-launch.sh" <<'RICE_EOF'
 #   - before sleep: lock first so resume lands on the lock screen
 # Each is a single integer of minutes in ~/.config/rice/ (0 = never):
 #   screensaver-timeout  SS_MIN   default 20
-#   lock-timeout         LOCK_MIN default SS_MIN + 1 (never when SS_MIN is 0,
-#                                 the old "0 = never auto-lock")
+#   lock-timeout         LOCK     minutes, or "+<N>s" = N seconds after the
+#                                 screensaver starts. Default "+60s"; never
+#                                 when SS_MIN is 0 (the old "0 = never
+#                                 auto-lock"), which also applies to "+<N>s"
 #   display-off-timeout  OFF_MIN  default SS_MIN + 30 (50 when SS_MIN is 0)
 # Change them from the App Menu ("Set Screensaver/Lock/Display Off Timeout",
 # all set-screensaver-timeout.sh; $mod+Shift+Escape = screensaver), which
@@ -3820,11 +3822,21 @@ fi
 
 # --- idle lock timeout (minutes of idle; 0 = never) ---
 LOCK_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/rice/lock-timeout"
-if [ "$SS_MIN" -gt 0 ]; then LOCK_MIN=$((SS_MIN + 1)); else LOCK_MIN=0; fi
+lock_rel=60   # seconds after the screensaver when there is no file
+lock_abs=""
 if [ -r "$LOCK_CONF" ]; then
-  v=$(tr -dc '0-9' < "$LOCK_CONF" | head -c 4)
-  [ -n "$v" ] && LOCK_MIN=$((10#$v))
+  raw=$(head -c 16 "$LOCK_CONF" | tr -dc '0-9+s')
+  v=$(printf '%s' "$raw" | tr -dc '0-9' | head -c 5)
+  if [ -n "$v" ]; then
+    case "$raw" in
+      +*s) lock_rel=$((10#$v)) ;;
+      *)   lock_abs=$((10#$v * 60)) ;;
+    esac
+  fi
 fi
+if [ -n "$lock_abs" ]; then LOCK_SECS=$lock_abs
+elif [ "$SS_MIN" -gt 0 ]; then LOCK_SECS=$((SS_MIN * 60 + lock_rel))
+else LOCK_SECS=0; fi
 
 # --- display power-off timeout (minutes of idle; 0 = never) ---
 # ~/.config/rice/display-off-timeout, set from the App Menu ("Set Display Off
@@ -3898,8 +3910,8 @@ args=( -w )
 if [ "$SS_MIN" -gt 0 ]; then
   args+=( timeout "$((SS_MIN * 60))" "$HOME/.local/bin/lock.sh --screensaver &" )
 fi
-if [ "$LOCK_MIN" -gt 0 ]; then
-  args+=( timeout "$((LOCK_MIN * 60))" "$HOME/.local/bin/lock.sh --idle &" )
+if [ "$LOCK_SECS" -gt 0 ]; then
+  args+=( timeout "$LOCK_SECS" "$HOME/.local/bin/lock.sh --idle &" )
 fi
 if [ "$OFF_MIN" -gt 0 ]; then
   args+=( timeout "$((OFF_MIN * 60))" 'swaymsg "output * power off"' \
@@ -4931,7 +4943,9 @@ cat > "$BIN/set-screensaver-timeout.sh" <<'RICE_EOF'
 # screensaver is off), displays off 30 min after it.
 #   set-screensaver-timeout.sh                      # rofi picker
 #   set-screensaver-timeout.sh <minutes>            # set directly (0 = never)
-#   set-screensaver-timeout.sh --lock [<minutes>]   # lock timeout
+#   set-screensaver-timeout.sh --lock [<minutes>|+<N>s]
+#                                   # lock timeout; +<N>s = N seconds after the
+#                                   # screensaver starts (default +60s)
 #   set-screensaver-timeout.sh --display            # rofi picker, display off
 #   set-screensaver-timeout.sh --display <minutes>  # set directly (0 = never)
 set -u
@@ -4951,11 +4965,16 @@ if [ "${1:-}" = "--lock" ]; then
   shift
   MODE=lock
   CONF="$CONF_DIR/lock-timeout"
-  if [ "$SS_CUR" -gt 0 ]; then def=$((SS_CUR + 1)); else def=0; fi
-  cur=$(readmins "$CONF" "$def")
+  raw=""; [ -r "$CONF" ] && raw=$(head -c 16 "$CONF" | tr -dc '0-9+s')
+  case "$raw" in
+    "")   cur_txt="60 s after the screensaver (default)" ;;
+    +*s)  cur_txt="$(printf '%s' "$raw" | tr -dc '0-9') s after the screensaver" ;;
+    0)    cur_txt="never" ;;
+    *)    cur_txt="$(printf '%s' "$raw" | tr -dc '0-9') min idle" ;;
+  esac
   PROMPT="Lock after"
-  MESG="Idle time before the screen locks. Input before then (e.g. dismissing the screensaver) cancels it. Currently: ${cur} min (0 = never). The screensaver starts after ${SS_CUR} min."
-  OPTS=$'  1 minute\n  2 minutes\n  5 minutes\n  10 minutes\n  15 minutes\n  20 minutes\n  30 minutes\n  45 minutes\n  1 hour\n  Never (no idle lock)\n  Custom…'
+  MESG="When the screen locks. Input before then (e.g. dismissing the screensaver) cancels it. Currently: ${cur_txt}. The screensaver starts after ${SS_CUR} min idle."
+  OPTS=$'  10 seconds after the screensaver\n  30 seconds after the screensaver\n  1 minute after the screensaver\n  5 minutes after the screensaver\n  10 minutes idle\n  20 minutes idle\n  30 minutes idle\n  1 hour idle\n  Never (no idle lock)\n  Custom…'
 elif [ "${1:-}" = "--display" ]; then
   shift
   MODE=display
@@ -4974,11 +4993,32 @@ else
   OPTS=$'  1 minute\n  2 minutes\n  5 minutes\n  10 minutes\n  15 minutes\n  20 minutes\n  30 minutes\n  45 minutes\n  1 hour\n  Never (disable)\n  Custom…'
 fi
 
+REL=""   # lock only: seconds after the screensaver ("+<N>s" in the file)
 if [ "$#" -ge 1 ]; then
-  # Non-interactive: minutes given as an argument.
+  # Non-interactive: minutes (or, for --lock, +<N>s) given as an argument.
   mins=$(sanitize "$1")
-  [ -z "$mins" ] && { echo "usage: $(basename "$0") [--lock|--display] <minutes>  (0 = never)" >&2; exit 1; }
+  [ -z "$mins" ] && { echo "usage: $(basename "$0") [--lock|--display] <minutes>  (0 = never; --lock also takes +<N>s)" >&2; exit 1; }
   mins=$((10#$mins))
+  if [ "$MODE" = lock ]; then case "$1" in +*s) REL=$mins ;; esac; fi
+elif [ "$MODE" = lock ]; then
+  CHOSEN=$(printf '%b' "$OPTS" | rofi -dmenu -i -p "$PROMPT" -mesg "$MESG" -theme "$ROFI_THEME")
+  [ -z "$CHOSEN" ] && exit 0
+  case "$CHOSEN" in
+    *"Never"*)                  mins=0 ;;
+    *"10 seconds after"*)       REL=10 ;;
+    *"30 seconds after"*)       REL=30 ;;
+    *"1 minute after"*)         REL=60 ;;
+    *"5 minutes after"*)        REL=300 ;;
+    *"1 hour"*)                 mins=60 ;;
+    *"Custom"*)
+      raw=$(printf '' | rofi -dmenu -p "Seconds after the screensaver" -theme "$ROFI_THEME")
+      raw=$(sanitize "$raw")
+      [ -z "$raw" ] && exit 0
+      REL=$((10#$raw))
+      ;;
+    *) raw=$(sanitize "$CHOSEN"); mins=$((10#$raw)) ;;
+  esac
+  [ -n "$REL" ] && mins=1   # not "never", for the notification below
 else
   CHOSEN=$(printf '%b' "$OPTS" | rofi -dmenu -i -p "$PROMPT" -mesg "$MESG" -theme "$ROFI_THEME")
   [ -z "$CHOSEN" ] && exit 0
@@ -4997,7 +5037,8 @@ else
 fi
 
 mkdir -p "$CONF_DIR"
-printf '%s\n' "$mins" > "$CONF"
+if [ -n "$REL" ]; then printf '+%ss\n' "$REL" > "$CONF"
+else printf '%s\n' "$mins" > "$CONF"; fi
 
 # Re-arm swayidle so the new timeout takes effect now (it re-reads the files).
 if [ -x "$HOME/.local/bin/swayidle-launch.sh" ]; then
@@ -5006,7 +5047,10 @@ if [ -x "$HOME/.local/bin/swayidle-launch.sh" ]; then
 fi
 
 if [ "$MODE" = lock ]; then
-  if [ "$mins" -gt 0 ]; then msg="Locks after ${mins} min idle"
+  if [ -n "$REL" ]; then
+    if [ "$SS_CUR" -gt 0 ]; then msg="Locks ${REL} s after the screensaver starts"
+    else msg="Screensaver is off, so there is no idle lock (set a screensaver timeout)"; fi
+  elif [ "$mins" -gt 0 ]; then msg="Locks after ${mins} min idle"
   else msg="Idle auto-lock disabled"; fi
   notify-send -h string:x-dunst-stack-tag:idle-lock "Lock" "$msg" 2>/dev/null || true
 elif [ "$MODE" = display ]; then
@@ -10186,80 +10230,75 @@ cat > "$BIN/app-menu.sh" <<'EOF'
 # need interactive input (Set Screensaver) open in their own floating kitty
 # window - see the AppMenuTask for_window rule in the sway config - matching how
 # copyq/cliamp already float; everything else just runs directly.
-LABELS=(
-  $'  Desktop Theme'
-  $'  Cursor Theme'
-  $'  Icon Theme'
-  $'\uf135  Set Boot Splash Text'
-  $'  Set Screensaver Text/Image'
-  $'  Preview Screensaver'
-  $'\U000f051f  Set Screensaver Timeout'
-  $'\U000f033e  Set Lock Timeout'
-  $'\U000f0379  Set Display Off Timeout'
-  $'\uf11c  Keyboard Backlight Timeout'
-  $'\uf0eb  Keyboard Backlight Effect'
-  $'\uf0e7  Power Profile'
-  $'\uf0e4  Internet Speed Test'
-  $'  Set Window Transparency'
-  $'  Set AI Window Folder'
-  $'  AI API Keys'
-  $'󰚩  Install Vibe Desktop'
-  $'  Toggle Caffeine'
-  $'  Toggle Do Not Disturb'
-  $'  Music Player'
-  $'  Clipboard History'
-  $'  Colorpicker'
-  $'\uf030  Screenshot Tool'
-  $'  Lock Screen'
-  $'  Power Menu'
-  $'  Reload Sway'
-  $'  Restart Waybar'
-  $'  Keybinding Help'
-  $'\uf108  Display Settings'
-  $'\uf07e  Arrange Displays'
-)
-COMMANDS=(
-  "~/.local/bin/waybar-theme.sh"
-  "~/.local/bin/cursor-theme.sh"
-  "~/.local/bin/icon-theme.sh"
-  "kitty --class AppMenuTask -e ~/.local/bin/set-boot-splash-text.sh"
-  "kitty --class AppMenuTask -e ~/.local/bin/set-screensaver-text.sh"
-  "kitty --class Screensaver -e ~/.local/bin/screensaver.sh"
-  "~/.local/bin/set-screensaver-timeout.sh"
-  "~/.local/bin/set-screensaver-timeout.sh --lock"
-  "~/.local/bin/set-screensaver-timeout.sh --display"
-  "~/.local/bin/set-kbd-backlight-timeout.sh"
-  "~/.local/bin/kbd-backlight-fx.sh"
-  "~/.local/bin/power-profile.sh"
-  "kitty --class SpeedTest -o background_opacity=1 -e ~/.local/bin/speedtest.py"
-  "~/.local/bin/set-window-opacity.sh"
-  "kitty --class AppMenuTask -e ~/.local/bin/set-ai-window-folder.sh"
-  "if [ -x ~/.local/bin/ai-key-manager ]; then ~/.local/bin/ai-key-manager; elif command -v ai-key-manager >/dev/null 2>&1; then ai-key-manager; else notify-send 'AI API Keys' 'ai-key-manager is not installed - run the post-install script and pick the AI Tools category.'; fi"
-  "~/.local/bin/vibe-desktop-install.sh"
-  "~/.local/bin/caffeine-toggle.sh"
-  "~/.local/bin/dnd-toggle.sh"
-  "~/.local/bin/cliamp-toggle.sh"
-  "copyq toggle"
-  "~/.local/bin/colorpicker.sh"
-  "~/.local/bin/screenshot-tool.sh"
-  "~/.local/bin/lock.sh"
-  "~/.local/bin/powermenu.sh"
-  "swaymsg reload"
-  "~/.local/bin/waybar-launch.sh"
-  "kitty --class KeybindingsHelp -e ~/.local/bin/keybindings-help.sh"
-  "wdisplays"
-  "~/.local/bin/arrange-displays.sh"
-)
+# One line per item: add GROUP LABEL COMMAND (label = icon glyph + two spaces + name).
+G=(); L=(); C=()
+add() { G+=("$1"); L+=("$2"); C+=("$3"); }
+# Appearance
+add "Appearance" $'  Desktop Theme' "~/.local/bin/waybar-theme.sh"
+add "Appearance" $'  Cursor Theme' "~/.local/bin/cursor-theme.sh"
+add "Appearance" $'  Icon Theme' "~/.local/bin/icon-theme.sh"
+add "Appearance" $'  Set Window Transparency' "~/.local/bin/set-window-opacity.sh"
+add "Appearance" $'\uf135  Set Boot Splash Text' "kitty --class AppMenuTask -e ~/.local/bin/set-boot-splash-text.sh"
+# Screensaver & Lock
+add "Screensaver & Lock" $'  Lock Screen' "~/.local/bin/lock.sh"
+add "Screensaver & Lock" $'  Preview Screensaver' "kitty --class Screensaver -e ~/.local/bin/screensaver.sh"
+add "Screensaver & Lock" $'  Set Screensaver Text/Image' "kitty --class AppMenuTask -e ~/.local/bin/set-screensaver-text.sh"
+add "Screensaver & Lock" $'\U000f051f  Set Screensaver Timeout' "~/.local/bin/set-screensaver-timeout.sh"
+add "Screensaver & Lock" $'\U000f033e  Set Lock Timeout' "~/.local/bin/set-screensaver-timeout.sh --lock"
+add "Screensaver & Lock" $'\U000f0379  Set Display Off Timeout' "~/.local/bin/set-screensaver-timeout.sh --display"
+# Power & Keyboard
+add "Power & Keyboard" $'  Power Menu' "~/.local/bin/powermenu.sh"
+add "Power & Keyboard" $'\uf0e7  Power Profile' "~/.local/bin/power-profile.sh"
+add "Power & Keyboard" $'  Toggle Caffeine' "~/.local/bin/caffeine-toggle.sh"
+add "Power & Keyboard" $'\uf11c  Keyboard Backlight Timeout' "~/.local/bin/set-kbd-backlight-timeout.sh"
+add "Power & Keyboard" $'\uf0eb  Keyboard Backlight Effect' "~/.local/bin/kbd-backlight-fx.sh"
+# Tools
+add "Tools" $'  Clipboard History' "copyq toggle"
+add "Tools" $'  Colorpicker' "~/.local/bin/colorpicker.sh"
+add "Tools" $'\uf030  Screenshot Tool' "~/.local/bin/screenshot-tool.sh"
+add "Tools" $'  Music Player' "~/.local/bin/cliamp-toggle.sh"
+add "Tools" $'\uf0e4  Internet Speed Test' "kitty --class SpeedTest -o background_opacity=1 -e ~/.local/bin/speedtest.py"
+add "Tools" $'  Toggle Do Not Disturb' "~/.local/bin/dnd-toggle.sh"
+# AI
+add "AI" $'  Set AI Window Folder' "kitty --class AppMenuTask -e ~/.local/bin/set-ai-window-folder.sh"
+add "AI" $'  AI API Keys' "if [ -x ~/.local/bin/ai-key-manager ]; then ~/.local/bin/ai-key-manager; elif command -v ai-key-manager >/dev/null 2>&1; then ai-key-manager; else notify-send 'AI API Keys' 'ai-key-manager is not installed - run the post-install script and pick the AI Tools category.'; fi"
+add "AI" $'󰚩  Install Vibe Desktop' "~/.local/bin/vibe-desktop-install.sh"
+# System
+add "System" $'  Reload Sway' "swaymsg reload"
+add "System" $'  Restart Waybar' "~/.local/bin/waybar-launch.sh"
+add "System" $'\uf108  Display Settings' "wdisplays"
+add "System" $'\uf07e  Arrange Displays' "~/.local/bin/arrange-displays.sh"
+add "System" $'  Keybinding Help' "kitty --class KeybindingsHelp -e ~/.local/bin/keybindings-help.sh"
+# Top level: the groups; each opens its own list. Esc (or "Back") in a group
+# returns to the groups, Esc on the groups closes the menu.
+GROUP_NAMES=("Appearance" "Screensaver & Lock" "Power & Keyboard" "Tools" "AI" "System")
+GROUP_ICONS=($'' $'' $'' $'' $'\U000f06a9' $'')
+ROFI=(rofi -dmenu -i -theme "$HOME/.config/rofi/current.rasi")
+BACK=$'  Back'
 
-CHOSEN="$(printf '%s\n' "${LABELS[@]}" | rofi -dmenu -i -p "Menu" -theme ~/.config/rofi/current.rasi)"
-[ -z "$CHOSEN" ] && exit 0
+while :; do
+  TOP=()
+  for i in "${!GROUP_NAMES[@]}"; do TOP+=("${GROUP_ICONS[$i]}  ${GROUP_NAMES[$i]}"); done
+  PICK="$(printf '%s\n' "${TOP[@]}" | "${ROFI[@]}" -p "Menu")"
+  [ -z "$PICK" ] && exit 0
+  GROUP=""
+  for i in "${!TOP[@]}"; do [ "${TOP[$i]}" = "$PICK" ] && GROUP="${GROUP_NAMES[$i]}"; done
+  [ -z "$GROUP" ] && exit 0
 
-for i in "${!LABELS[@]}"; do
-  if [ "${LABELS[$i]}" = "$CHOSEN" ]; then
-    eval "${COMMANDS[$i]}" &
-    disown
-    exit 0
-  fi
+  ITEMS=(); CMDS=()
+  for i in "${!G[@]}"; do
+    if [ "${G[$i]}" = "$GROUP" ]; then ITEMS+=("${L[$i]}"); CMDS+=("${C[$i]}"); fi
+  done
+  CHOSEN="$(printf '%s\n' "$BACK" "${ITEMS[@]}" | "${ROFI[@]}" -p "$GROUP")"
+  if [ -z "$CHOSEN" ] || [ "$CHOSEN" = "$BACK" ]; then continue; fi
+  for i in "${!ITEMS[@]}"; do
+    if [ "${ITEMS[$i]}" = "$CHOSEN" ]; then
+      eval "${CMDS[$i]}" &
+      disown
+      exit 0
+    fi
+  done
+  exit 0
 done
 EOF
 chmod +x "$BIN/app-menu.sh"

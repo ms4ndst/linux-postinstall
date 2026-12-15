@@ -51578,54 +51578,63 @@ cat > "$BIN/app-menu.sh" <<'EOF'
 # need interactive input (Set Screensaver) open in their own floating kitty
 # window - see the AppMenuTask for_window rule in i3/config - matching how
 # copyq/cliamp already float; everything else just runs directly.
-LABELS=(
-  $'  Desktop Theme'
-  $'  Cursor Theme'
-  $'  Set Screensaver Text/Image'
-  $'  Preview Screensaver'
-  $'  Set AI Window Folder'
-  $'  AI API Keys'
-  $'󰚩  Install Vibe Desktop'
-  $'  Toggle Caffeine'
-  $'  Toggle Do Not Disturb'
-  $'  Music Player'
-  $'  Clipboard History'
-  $'  Colorpicker'
-  $'  Lock Screen'
-  $'  Power Menu'
-  $'  Reload i3'
-  $'  Restart i3'
-  $'  Keybinding Help'
-)
-COMMANDS=(
-  "~/.local/bin/polybar-theme.sh"
-  "~/.local/bin/cursor-theme.sh"
-  "kitty --class AppMenuTask -e ~/.local/bin/set-screensaver-text.sh"
-  "kitty --class Screensaver -e ~/.local/bin/screensaver.sh"
-  "kitty --class AppMenuTask -e ~/.local/bin/set-ai-window-folder.sh"
-  "if [ -x ~/.local/bin/ai-key-manager ]; then ~/.local/bin/ai-key-manager; elif command -v ai-key-manager >/dev/null 2>&1; then ai-key-manager; else notify-send 'AI API Keys' 'ai-key-manager is not installed - run the post-install script and pick the AI Tools category.'; fi"
-  "~/.local/bin/vibe-desktop-install.sh"
-  "~/.local/bin/caffeine-toggle.sh"
-  "~/.local/bin/dnd-toggle.sh"
-  "~/.local/bin/cliamp-toggle.sh"
-  "copyq toggle"
-  "~/.local/bin/colorpicker.sh"
-  "~/.local/bin/lock.sh"
-  "~/.local/bin/powermenu.sh"
-  "i3-msg reload"
-  "i3-msg restart"
-  "kitty --class KeybindingsHelp -e ~/.local/bin/keybindings-help.sh"
-)
+# One line per item: add GROUP LABEL COMMAND (label = icon glyph + two spaces + name).
+# Items are grouped into submenus (Appearance, Screensaver & Lock, ...).
+G=(); L=(); C=()
+add() { G+=("$1"); L+=("$2"); C+=("$3"); }
+# Appearance
+add "Appearance" $'  Desktop Theme' "~/.local/bin/polybar-theme.sh"
+add "Appearance" $'  Cursor Theme' "~/.local/bin/cursor-theme.sh"
+# Screensaver & Lock
+add "Screensaver & Lock" $'  Lock Screen' "~/.local/bin/lock.sh"
+add "Screensaver & Lock" $'  Preview Screensaver' "kitty --class Screensaver -e ~/.local/bin/screensaver.sh"
+add "Screensaver & Lock" $'  Set Screensaver Text/Image' "kitty --class AppMenuTask -e ~/.local/bin/set-screensaver-text.sh"
+# Power
+add "Power" $'  Power Menu' "~/.local/bin/powermenu.sh"
+add "Power" $'  Toggle Caffeine' "~/.local/bin/caffeine-toggle.sh"
+# Tools
+add "Tools" $'  Clipboard History' "copyq toggle"
+add "Tools" $'  Colorpicker' "~/.local/bin/colorpicker.sh"
+add "Tools" $'  Music Player' "~/.local/bin/cliamp-toggle.sh"
+add "Tools" $'  Toggle Do Not Disturb' "~/.local/bin/dnd-toggle.sh"
+# AI
+add "AI" $'  Set AI Window Folder' "kitty --class AppMenuTask -e ~/.local/bin/set-ai-window-folder.sh"
+add "AI" $'  AI API Keys' "if [ -x ~/.local/bin/ai-key-manager ]; then ~/.local/bin/ai-key-manager; elif command -v ai-key-manager >/dev/null 2>&1; then ai-key-manager; else notify-send 'AI API Keys' 'ai-key-manager is not installed - run the post-install script and pick the AI Tools category.'; fi"
+add "AI" $'󰚩  Install Vibe Desktop' "~/.local/bin/vibe-desktop-install.sh"
+# System
+add "System" $'  Reload i3' "i3-msg reload"
+add "System" $'  Restart i3' "i3-msg restart"
+add "System" $'  Keybinding Help' "kitty --class KeybindingsHelp -e ~/.local/bin/keybindings-help.sh"
+# Top level: the groups; each opens its own list. Esc (or "Back") in a group
+# returns to the groups, Esc on the groups closes the menu.
+GROUP_NAMES=("Appearance" "Screensaver & Lock" "Power" "Tools" "AI" "System")
+GROUP_ICONS=($'' $'' $'' $'' $'󰚩' $'')
+ROFI=(rofi -dmenu -i -theme "$HOME/.config/rofi/current.rasi")
+BACK=$'  Back'
 
-CHOSEN="$(printf '%s\n' "${LABELS[@]}" | rofi -dmenu -i -p "Menu" -theme ~/.config/rofi/current.rasi)"
-[ -z "$CHOSEN" ] && exit 0
+while :; do
+  TOP=()
+  for i in "${!GROUP_NAMES[@]}"; do TOP+=("${GROUP_ICONS[$i]}  ${GROUP_NAMES[$i]}"); done
+  PICK="$(printf '%s\n' "${TOP[@]}" | "${ROFI[@]}" -p "Menu")"
+  [ -z "$PICK" ] && exit 0
+  GROUP=""
+  for i in "${!TOP[@]}"; do [ "${TOP[$i]}" = "$PICK" ] && GROUP="${GROUP_NAMES[$i]}"; done
+  [ -z "$GROUP" ] && exit 0
 
-for i in "${!LABELS[@]}"; do
-  if [ "${LABELS[$i]}" = "$CHOSEN" ]; then
-    eval "${COMMANDS[$i]}" &
-    disown
-    exit 0
-  fi
+  ITEMS=(); CMDS=()
+  for i in "${!G[@]}"; do
+    if [ "${G[$i]}" = "$GROUP" ]; then ITEMS+=("${L[$i]}"); CMDS+=("${C[$i]}"); fi
+  done
+  CHOSEN="$(printf '%s\n' "$BACK" "${ITEMS[@]}" | "${ROFI[@]}" -p "$GROUP")"
+  if [ -z "$CHOSEN" ] || [ "$CHOSEN" = "$BACK" ]; then continue; fi
+  for i in "${!ITEMS[@]}"; do
+    if [ "${ITEMS[$i]}" = "$CHOSEN" ]; then
+      eval "${CMDS[$i]}" &
+      disown
+      exit 0
+    fi
+  done
+  exit 0
 done
 EOF
 chmod +x "$BIN/app-menu.sh"
