@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Sway rice lock screen, modelled on Omarchy's: blurred wallpaper, the
 # screensaver's logo and a password field (lock-screen.qml, run by Quickshell).
-# The displays go off after 5 s without input and any input wakes them. Without
-# Quickshell - or should it ever fail - swaylock takes over: Catppuccin Mocha
+# After 10 s without input (seconds in ~/.config/rice/lock-saver-timeout, 0 = no)
+# the lock screen itself plays the screensaver; any input brings the password
+# field back. The displays go off at the display-off timeout. Without Quickshell - or should it ever fail - swaylock takes over: Catppuccin Mocha
 # scheme (~/.config/swaylock/config) over a blurred screenshot with a fortune.
 # Ways in:
 #   lock.sh                Mod+l, App Menu, power menu: close the screensaver
@@ -17,8 +18,8 @@
 #                          lock: dismissing it (any input) before the lock
 #                          timeout simply returns to the desktop, and the idle
 #                          lock timer restarts with the activity.
-# Nothing can draw on top of a real lock, so - as in Omarchy - locking closes
-# the screensaver. Any other argument locks immediately.
+# No other window can be drawn over a real lock, so locking closes this
+# screensaver and the lock screen carries on with its own. Any other argument locks immediately.
 RUN="${XDG_RUNTIME_DIR:-/tmp}"
 LOCKCFG="$HOME/.config/swaylock/config"
 QML="$HOME/.local/bin/lock-screen.qml"
@@ -81,6 +82,26 @@ wallpapers() {  # "output<TAB>image" lines of the running swaybg
     done < "/proc/$pid/cmdline"
   done
 }
+rice_number() {  # rice_number FILE DEFAULT: a setting from ~/.config/rice
+  local v; v="$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/rice/$1" 2>/dev/null | tr -dc '0-9' | head -c 5)"
+  if [ -n "$v" ]; then echo $((10#$v)); else echo "$2"; fi
+}
+# The lock screen's screensaver: needs tte (run by the Python it is installed
+# in); none when the screensaver is switched off (screensaver-timeout 0).
+SAVER_PY="" SAVER_NOW=""
+ss_min="$(rice_number screensaver-timeout 20)"
+SAVER_AFTER="$(rice_number lock-saver-timeout 10)"
+tte="$(PATH="$HOME/.local/bin:/usr/local/bin:$PATH" command -v tte)"
+if [ -n "$tte" ] && [ "$ss_min" -gt 0 ] && [ "$SAVER_AFTER" -gt 0 ] && [ -f "$HOME/.local/bin/lock-saver.py" ]; then
+  SAVER_PY="$(sed -n '1s/^#! *\([^ ]*python[^ ]*\).*/\1/p' "$tte" 2>/dev/null)"
+fi
+[ -x "$SAVER_PY" ] || SAVER_PY=""
+[ "${1:-}" = "--idle" ] && pgrep -f "$SAVER" >/dev/null 2>&1 && SAVER_NOW=1
+# Displays off: the display-off timeout (same default as swayidle-launch.sh),
+# or 5 s when there is no screensaver to look at.
+OFF_AFTER=5
+if [ -n "$SAVER_PY" ]; then OFF_AFTER=$(( $(rice_number display-off-timeout $((ss_min + 30))) * 60 )); fi
+
 quickshell_lock() {
   local qs pam=swaylock
   qs="$(command -v quickshell || command -v qs)" || return 1
@@ -95,6 +116,8 @@ quickshell_lock() {
     RICE_LOCK_WALLPAPERS="$(wallpapers)"; RICE_LOCK_BASE="$(colour base '#1e1e2e')"
     RICE_LOCK_TEXT="$(colour text '#cdd6f4')"; RICE_LOCK_ACCENT="$(colour accent '#cba6f7')"
     export RICE_LOCK_WALLPAPERS RICE_LOCK_BASE RICE_LOCK_TEXT RICE_LOCK_ACCENT
+    export RICE_LOCK_SAVER="$SAVER_PY" RICE_LOCK_SAVER_AFTER="$SAVER_AFTER"
+    export RICE_LOCK_SAVER_NOW="$SAVER_NOW" RICE_LOCK_OFF_AFTER="$OFF_AFTER"
     env -u LD_LIBRARY_PATH QT_QPA_PLATFORM=wayland "$qs" -p "$QML" &
     qpid=$!
     echo "$qpid" > "$PIDFILE"
@@ -115,13 +138,13 @@ quickshell_lock() {
   kill "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null
   return 1
 }
-# Displays off after 5 s without input, back on at the next input, for as long
+# Displays off after OFF_AFTER seconds without input (0 = never), back on at the next input, for as long
 # as the session is locked: a second, short-lived swayidle (sway has no
 # wake-on-input of its own after a power-off).
 blank_while_locked() {
-  command -v swayidle >/dev/null 2>&1 || return 0
+  [ "$OFF_AFTER" -gt 0 ] && command -v swayidle >/dev/null 2>&1 || return 0
   (
-    swayidle timeout 5 'swaymsg "output * power off"' \
+    swayidle timeout "$OFF_AFTER" 'swaymsg "output * power off"' \
              resume 'swaymsg "output * power on"' &
     si=$!
     while locked; do sleep 1; done
@@ -137,6 +160,7 @@ if quickshell_lock; then
 fi
 
 # --- swaylock fallback ----------------------------------------------------------
+OFF_AFTER=5
 # Close the screensaver first, so the blurred background below is the desktop.
 close_saver
 

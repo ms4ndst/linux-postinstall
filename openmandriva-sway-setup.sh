@@ -8891,11 +8891,104 @@ font=JetBrainsMono Nerd Font
 indicator-radius=110
 indicator-thickness=14
 EOF
+cat > "$BIN/lock-saver.py" <<'RICE_EOF'
+"""Screensaver frames for the lock screen (lock-screen.qml).
+
+Runs the same Terminal Text Effects animation as screensaver.sh, but prints
+each frame as data instead of drawing in a terminal: one JSON object per line,
+{"<row>": "<StyledText markup>", ...} with only the rows that changed.
+Started by the lock screen with the Python that tte itself is installed in:
+    lock-saver.py LOGO COLUMNS ROWS
+"""
+import html
+import json
+import random
+import re
+import sys
+import time
+from pathlib import Path
+
+from terminaltexteffects.__main__ import build_parser
+from terminaltexteffects.engine.terminal import TerminalConfig
+
+STEPS = 120     # animation steps per second, as in screensaver.sh
+EVERY = 4       # send every 4th step: 30 frames per second
+SGR = re.compile(r"\x1b\[([0-9;]*)m")
+OTHER = re.compile(r"\x1b\[[0-9;?]*[A-Za-ln-z]|\x1b[78]")
+
+
+def markup(line):
+    """One row of ANSI text -> Qt StyledText, one <font> per run of a colour."""
+    runs, colour, pos = [["", None]], None, 0      # [text, colour]
+    line = OTHER.sub("", line).rstrip("\r")
+    for m in list(SGR.finditer(line)) + [None]:
+        text = line[pos:m.start() if m else len(line)]
+        if text:
+            # Spaces have no colour of their own: they join any run.
+            if not text.strip() or colour == runs[-1][1]:
+                runs[-1][0] += text
+            else:
+                runs.append([text, colour])
+        if m is None:
+            break
+        pos = m.end()
+        codes = [int(c or 0) for c in m.group(1).split(";")]
+        if codes[:2] == [38, 2] and len(codes) >= 5:
+            colour = "#%02x%02x%02x" % tuple(codes[2:5])
+        elif codes[0] in (0, 39):
+            colour = None
+    out = []
+    for text, c in runs:
+        text = html.escape(text).replace(" ", "&nbsp;")
+        out.append('<font color="%s">%s</font>' % (c, text) if c and text else text)
+    return "".join(out)
+
+
+def main():
+    logo, cols, rows = Path(sys.argv[1]).read_text(encoding="utf-8"), sys.argv[2], int(sys.argv[3])
+    parser, effects = build_parser()
+    args = parser.parse_args([
+        "--canvas-width", cols, "--canvas-height", str(rows), "--ignore-terminal-dimensions",
+        "--anchor-canvas", "c", "--anchor-text", "c", "--frame-rate", "0"])
+    names = [n for n in effects if n != "dev_worm"]
+    sent = [""] * rows
+    while True:
+        effect_class, config_class = effects[random.choice(names)]
+        effect = effect_class(logo, config_class._build_config(None), TerminalConfig._build_config(args))
+        due = time.monotonic()
+        for step, frame in enumerate(effect):
+            due += 1 / STEPS
+            if step % EVERY:
+                continue
+            changed = {}
+            lines = frame.split("\n")
+            for i in range(rows):
+                text = markup(lines[i]) if i < len(lines) else ""
+                if text != sent[i]:
+                    changed[i] = sent[i] = text
+            if changed:
+                print(json.dumps(changed, ensure_ascii=False), flush=True)
+            wait = due - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+            else:
+                due = time.monotonic()   # too slow: run slower, don't rush after
+        time.sleep(1.5)                  # rest on the finished logo
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (BrokenPipeError, KeyboardInterrupt):
+        pass
+RICE_EOF
 cat > "$BIN/lock-screen.qml" <<'RICE_EOF'
 // Lock screen in the style of Omarchy's (shell/plugins/lock/LockView.qml in
 // github.com/basecamp/omarchy, MIT): blurred wallpaper and one rectangular
 // password field in the middle - plus the screensaver's logo above the field.
-// No clock. Run by lock.sh with Quickshell; never start it by hand without
+// No clock. Without input the screensaver animation plays right here, on the
+// locked screen (no other program could draw over a lock); any input brings the
+// password field back. Run by lock.sh with Quickshell; never start it by hand without
 // lock.sh, which also replaces it with swaylock should it ever crash (the
 // compositor keeps the session locked in between).
 //
@@ -8905,6 +8998,11 @@ cat > "$BIN/lock-screen.qml" <<'RICE_EOF'
 //   RICE_LOCK_WALLPAPERS              "output<TAB>path" lines ("*" = any output)
 //   RICE_LOCK_BASE/TEXT/ACCENT/ERROR  colours, #rrggbb
 //   RICE_LOCK_PAM                     PAM service
+//   RICE_LOCK_SAVER                   Python that runs lock-saver.py ("" = no screensaver)
+//   RICE_LOCK_SAVER_AFTER             seconds without input before it starts
+//   RICE_LOCK_SAVER_NOW               "1": start with it (the screensaver was up)
+//   RICE_LOCK_OFF_AFTER               seconds until the displays go off (0 = never):
+//                                     the animation stops there
 import QtQuick
 import QtQuick.Effects
 import Quickshell
@@ -8966,12 +9064,65 @@ ShellRoot {
     onCompleted: function(result) {
       if (result === PamResult.Success) {
         root.pending = ""
+        root.activity()
+        saverTimer.stop()
         lock.locked = false
         doneProcess.running = true
       } else {
         root.failed(result === PamResult.MaxTries ? "Too many attempts" : "Wrong password")
       }
     }
+  }
+
+  // --- screensaver on the locked screen -----------------------------------------
+  readonly property string saverPython: env("RICE_LOCK_SAVER", "")
+  readonly property int saverAfter: parseInt(env("RICE_LOCK_SAVER_AFTER", "0")) || 0
+  readonly property int offAfter: parseInt(env("RICE_LOCK_OFF_AFTER", "0")) || 0
+  property bool saver: false
+  property int saverColumns: 0
+  property int saverRows: 0
+
+  function startSaver() {
+    if (saverPython === "" || saver || !lock.secure) return
+    if (checking) { saverTimer.restart(); return }
+    password = ""
+    failure = ""
+    saverModel.clear()
+    for (var i = 0; i < saverRows; i++) saverModel.append({ line: "" })
+    saver = true
+    saverProcess.running = true
+  }
+  // Any input. Returns true when it only closed the screensaver.
+  function activity() {
+    var was = saver
+    saver = false
+    saverProcess.running = false
+    if (saverAfter > 0) saverTimer.restart()
+    if (offAfter > 0) offTimer.restart()
+    return was
+  }
+  Timer { id: saverTimer; interval: root.saverAfter * 1000; onTriggered: root.startSaver() }
+  // Displays are off from here on: don't animate for nobody.
+  Timer { id: offTimer; interval: root.offAfter * 1000; onTriggered: saverProcess.running = false }
+  ListModel { id: saverModel }
+  // About kitty's cell at font size 18, the screensaver's own. 25 px makes this
+  // font's cells a whole 15 px wide, so the blocks join without seams.
+  FontMetrics { id: cellFont; font.family: root.fontFamily; font.pixelSize: 25; font.hintingPreference: Font.PreferNoHinting }
+  readonly property real cellWidth: cellFont.advanceWidth("██████████") / 10
+  readonly property int cellHeight: Math.round(cellFont.height) - 1   // overlap: no line between rows
+  Process {
+    id: saverProcess
+    command: [root.saverPython, "-E", Qt.resolvedUrl("lock-saver.py").toString().replace("file://", ""),
+              root.env("RICE_LOCK_LOGO", ""), String(root.saverColumns), String(root.saverRows)]
+    stdout: SplitParser {
+      onRead: function(data) {
+        if (!root.saver) return
+        var rows = JSON.parse(data)
+        for (var i in rows) if (i < saverModel.count) saverModel.setProperty(Number(i), "line", rows[i])
+      }
+    }
+    // Failed by itself: back to the password field.
+    onExited: function(code) { if (root.saver && code > 0) root.saver = false }
   }
 
   // --- tell lock.sh where we are ------------------------------------------------
@@ -8992,7 +9143,12 @@ ShellRoot {
   WlSessionLock {
     id: lock
     locked: true
-    onSecureStateChanged: if (secure) readyProcess.running = true
+    onSecureStateChanged: {
+      if (!secure) return
+      readyProcess.running = true
+      root.activity()
+      if (root.env("RICE_LOCK_SAVER_NOW", "") === "1") Qt.callLater(root.startSaver)
+    }
 
     WlSessionLockSurface {
       id: surface
@@ -9023,7 +9179,6 @@ ShellRoot {
       // Keeps the logo readable on any wallpaper.
       Rectangle { anchors.fill: parent; color: root.base; opacity: 0.45 }
 
-      MouseArea { anchors.fill: parent; onClicked: input.forceActiveFocus() }
 
       // The logo as rectangles, so the blocks join without font gaps.
       Canvas {
@@ -9108,10 +9263,13 @@ ShellRoot {
           }
           onTextChanged: {
             root.password = text
+            if (text.length > 0) root.activity()
             if (text.length > 0) root.failure = ""
           }
           onAccepted: root.submit()
           Keys.onPressed: function(event) {
+            // The key that closes the screensaver is not part of the password.
+            if (root.activity()) { event.accepted = true; return }
             // A held key (a slow display wake delays its release) must not
             // type; only deleting repeats.
             if (event.isAutoRepeat && event.key !== Qt.Key_Backspace && event.key !== Qt.Key_Delete) {
@@ -9136,6 +9294,57 @@ ShellRoot {
           font.italic: root.failure !== ""
         }
       }
+
+      // The first screen decides the size of the one shared animation; other
+      // screens scale it to fit.
+      onWidthChanged: measure()
+      onHeightChanged: measure()
+      function measure() {
+        if (root.saverColumns > 0 || width < 200 || height < 200) return
+        root.saverColumns = Math.floor(width / root.cellWidth)
+        root.saverRows = Math.floor(height / root.cellHeight)
+      }
+      Rectangle {
+        anchors.fill: parent
+        color: "black"
+        visible: root.saver
+        Column {
+          anchors.centerIn: parent
+          width: root.saverColumns * root.cellWidth
+          scale: root.saverColumns > 0
+            ? Math.min(parent.width / width, parent.height / (root.saverRows * root.cellHeight)) : 1
+          Repeater {
+            model: saverModel
+            Text {
+              required property string line
+              height: root.cellHeight
+              width: parent ? parent.width : 0
+              text: line
+              textFormat: Text.StyledText
+              wrapMode: Text.NoWrap
+              color: "white"
+              font: cellFont.font
+              renderType: Text.NativeRendering
+            }
+          }
+        }
+      }
+
+      MouseArea {
+        anchors.fill: parent
+        hoverEnabled: true
+        acceptedButtons: Qt.AllButtons
+        cursorShape: root.saver ? Qt.BlankCursor : Qt.ArrowCursor
+        property point last: Qt.point(-1, -1)
+        onPressed: { root.activity(); input.forceActiveFocus() }
+        onWheel: root.activity()
+        // The first report is only where the pointer is, not a movement.
+        onPositionChanged: function(mouse) {
+          var moved = last.x >= 0 && (Math.abs(mouse.x - last.x) > 2 || Math.abs(mouse.y - last.y) > 2)
+          if (moved || last.x < 0) last = Qt.point(mouse.x, mouse.y)
+          if (moved) root.activity()
+        }
+      }
     }
   }
 }
@@ -9144,8 +9353,9 @@ cat > "$BIN/lock.sh" <<'RICE_EOF'
 #!/usr/bin/env bash
 # Sway rice lock screen, modelled on Omarchy's: blurred wallpaper, the
 # screensaver's logo and a password field (lock-screen.qml, run by Quickshell).
-# The displays go off after 5 s without input and any input wakes them. Without
-# Quickshell - or should it ever fail - swaylock takes over: Catppuccin Mocha
+# After 10 s without input (seconds in ~/.config/rice/lock-saver-timeout, 0 = no)
+# the lock screen itself plays the screensaver; any input brings the password
+# field back. The displays go off at the display-off timeout. Without Quickshell - or should it ever fail - swaylock takes over: Catppuccin Mocha
 # scheme (~/.config/swaylock/config) over a blurred screenshot with a fortune.
 # Ways in:
 #   lock.sh                Mod+l, App Menu, power menu: close the screensaver
@@ -9160,8 +9370,8 @@ cat > "$BIN/lock.sh" <<'RICE_EOF'
 #                          lock: dismissing it (any input) before the lock
 #                          timeout simply returns to the desktop, and the idle
 #                          lock timer restarts with the activity.
-# Nothing can draw on top of a real lock, so - as in Omarchy - locking closes
-# the screensaver. Any other argument locks immediately.
+# No other window can be drawn over a real lock, so locking closes this
+# screensaver and the lock screen carries on with its own. Any other argument locks immediately.
 RUN="${XDG_RUNTIME_DIR:-/tmp}"
 LOCKCFG="$HOME/.config/swaylock/config"
 QML="$HOME/.local/bin/lock-screen.qml"
@@ -9224,6 +9434,26 @@ wallpapers() {  # "output<TAB>image" lines of the running swaybg
     done < "/proc/$pid/cmdline"
   done
 }
+rice_number() {  # rice_number FILE DEFAULT: a setting from ~/.config/rice
+  local v; v="$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/rice/$1" 2>/dev/null | tr -dc '0-9' | head -c 5)"
+  if [ -n "$v" ]; then echo $((10#$v)); else echo "$2"; fi
+}
+# The lock screen's screensaver: needs tte (run by the Python it is installed
+# in); none when the screensaver is switched off (screensaver-timeout 0).
+SAVER_PY="" SAVER_NOW=""
+ss_min="$(rice_number screensaver-timeout 20)"
+SAVER_AFTER="$(rice_number lock-saver-timeout 10)"
+tte="$(PATH="$HOME/.local/bin:/usr/local/bin:$PATH" command -v tte)"
+if [ -n "$tte" ] && [ "$ss_min" -gt 0 ] && [ "$SAVER_AFTER" -gt 0 ] && [ -f "$HOME/.local/bin/lock-saver.py" ]; then
+  SAVER_PY="$(sed -n '1s/^#! *\([^ ]*python[^ ]*\).*/\1/p' "$tte" 2>/dev/null)"
+fi
+[ -x "$SAVER_PY" ] || SAVER_PY=""
+[ "${1:-}" = "--idle" ] && pgrep -f "$SAVER" >/dev/null 2>&1 && SAVER_NOW=1
+# Displays off: the display-off timeout (same default as swayidle-launch.sh),
+# or 5 s when there is no screensaver to look at.
+OFF_AFTER=5
+if [ -n "$SAVER_PY" ]; then OFF_AFTER=$(( $(rice_number display-off-timeout $((ss_min + 30))) * 60 )); fi
+
 quickshell_lock() {
   local qs pam=swaylock
   qs="$(command -v quickshell || command -v qs)" || return 1
@@ -9238,6 +9468,8 @@ quickshell_lock() {
     RICE_LOCK_WALLPAPERS="$(wallpapers)"; RICE_LOCK_BASE="$(colour base '#1e1e2e')"
     RICE_LOCK_TEXT="$(colour text '#cdd6f4')"; RICE_LOCK_ACCENT="$(colour accent '#cba6f7')"
     export RICE_LOCK_WALLPAPERS RICE_LOCK_BASE RICE_LOCK_TEXT RICE_LOCK_ACCENT
+    export RICE_LOCK_SAVER="$SAVER_PY" RICE_LOCK_SAVER_AFTER="$SAVER_AFTER"
+    export RICE_LOCK_SAVER_NOW="$SAVER_NOW" RICE_LOCK_OFF_AFTER="$OFF_AFTER"
     env -u LD_LIBRARY_PATH QT_QPA_PLATFORM=wayland "$qs" -p "$QML" &
     qpid=$!
     echo "$qpid" > "$PIDFILE"
@@ -9258,13 +9490,13 @@ quickshell_lock() {
   kill "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null
   return 1
 }
-# Displays off after 5 s without input, back on at the next input, for as long
+# Displays off after OFF_AFTER seconds without input (0 = never), back on at the next input, for as long
 # as the session is locked: a second, short-lived swayidle (sway has no
 # wake-on-input of its own after a power-off).
 blank_while_locked() {
-  command -v swayidle >/dev/null 2>&1 || return 0
+  [ "$OFF_AFTER" -gt 0 ] && command -v swayidle >/dev/null 2>&1 || return 0
   (
-    swayidle timeout 5 'swaymsg "output * power off"' \
+    swayidle timeout "$OFF_AFTER" 'swaymsg "output * power off"' \
              resume 'swaymsg "output * power on"' &
     si=$!
     while locked; do sleep 1; done
@@ -9280,6 +9512,7 @@ if quickshell_lock; then
 fi
 
 # --- swaylock fallback ----------------------------------------------------------
+OFF_AFTER=5
 # Close the screensaver first, so the blurred background below is the desktop.
 close_saver
 

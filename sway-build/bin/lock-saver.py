@@ -1,0 +1,1 @@
+../../niri-build/bin/lock-saver.py
