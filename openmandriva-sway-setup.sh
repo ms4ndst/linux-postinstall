@@ -9017,6 +9017,7 @@ ShellRoot {
   function env(name, fallback) { return Quickshell.env(name) || fallback }
   readonly property color base: env("RICE_LOCK_BASE", "#1e1e2e")
   readonly property color text: env("RICE_LOCK_TEXT", "#cdd6f4")
+  readonly property color logoColor: "#b7282e"   // the madder red of the Tokyo Yanaka theme
   readonly property color accent: env("RICE_LOCK_ACCENT", "#cba6f7")
   readonly property color error: env("RICE_LOCK_ERROR", "#f38ba8")
   readonly property string fontFamily: "JetBrainsMono Nerd Font"
@@ -9195,7 +9196,7 @@ ShellRoot {
         onPaint: {
           var c = getContext("2d")
           c.reset()
-          c.fillStyle = root.text
+          c.fillStyle = root.logoColor
           for (var y = 0; y < root.logoLines.length; y++) {
             var line = root.logoLines[y]
             for (var x = 0; x < line.length; x++) {
