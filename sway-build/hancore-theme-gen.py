@@ -1758,8 +1758,8 @@ def write_text(path, content):
 #                on the left, the desktops alone in the middle, the stats on
 #                the right (+ a small tray capsule).
 #   "pills"    - every module its own rounded pill; the clock alone mid-bar.
-# Japanese throughout: a kanji place-name badge (click = Desktop Theme
-# picker), a kanji label on every stat (時 time, 算 cpu, 記 memory, 音 volume,
+# Japanese throughout: a kanji place-name badge (click = App
+# Menu), a kanji label on every stat (時 time, 算 cpu, 記 memory, 音 volume,
 # 網 network, 電 battery), a 月日 date and 一二三 desktop numerals. All colors
 # are traditional Japanese colors (nippon-iro), named in the comments.
 TOKYO_PARENT = "v7.2"
@@ -3157,7 +3157,7 @@ def tokyo_config(cfg, name):
     cfg["custom/place"] = {
         "format": "%s <span size='small' weight='normal'>%s</span>" % (t["kanji"], t["romaji"]),
         "tooltip": False,
-        "on-click": "~/.local/bin/waybar-theme.sh",
+        "on-click": "~/.local/bin/app-menu.sh",
     }
     clk = cfg.setdefault("clock", {})
     # Time only, to keep the bar within a 1920 px screen with many desktops
@@ -3569,8 +3569,8 @@ def soft_config(cfg, name):
 
     cfg["custom/launcher"] = {
         "format": "\u25cf",
-        "tooltip-format": "Desktop themes",
-        "on-click": "~/.local/bin/waybar-theme.sh",
+        "tooltip-format": "App menu",
+        "on-click": "~/.local/bin/app-menu.sh",
     }
     clk = cfg.setdefault("clock", {})
     clk["format"] = "{:%a %d %b   <b>%H:%M</b>}"

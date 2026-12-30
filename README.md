@@ -1475,7 +1475,7 @@ Forty of this rice's own desktop themes (niri and Sway), each named after a plac
 
 ### The place sign
 
-The sign at the far left is the place's name. Click it to open the theme picker.
+The sign at the far left is the place's name. Click it to open the [App Menu](#-rice-app-menu-modaltspace).
 
 | Theme | Sign | Read as | Literally | The theme shows |
 |---|---|---|---|---|
@@ -1693,7 +1693,7 @@ Two desktop themes (niri and Sway) in a soft-UI (neumorphic) look, a light one a
 `soft-dark`<br>
 <img src="waybar-previews/soft-dark.png" alt="The soft-dark bar" width="852">
 
-The bar is a rounded panel floating on the wallpaper. Raised cards hold the readouts; the desktop switcher and the clock are pressed in. CPU, memory and disk each have a small fill track, in steps of 10 %, that turns from slate to orange at 80 %. Orange is the only accent: the current desktop, a meeting about to start, and the caffeine switch while it's on. The orange dot at the far left opens the theme picker.
+The bar is a rounded panel floating on the wallpaper. Raised cards hold the readouts; the desktop switcher and the clock are pressed in. CPU, memory and disk each have a small fill track, in steps of 10 %, that turns from slate to orange at 80 %. Orange is the only accent: the current desktop, a meeting about to start, and the caffeine switch while it's on. The orange dot at the far left opens the [App Menu](#-rice-app-menu-modaltspace).
 
 The look is inspired by a dashboard design in a video by **ux_surgery**. The bar layout, the code and the dark version are this repo's own.
 
