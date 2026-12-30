@@ -3192,9 +3192,246 @@ TOKYO_THEMES = {
             "WARN": "#f6c667", "CRIT": "#ff8a80",
         },
     },
+    # 押上 Oshiage - Tokyo Skytree's two night lightings: 粋 iki (the pale
+    # 水色 blue of the Sumida River) flowing into 雅 miyabi (江戸紫 Edo
+    # purple) on the left, an iki-blue current desktop on the night sky, and
+    # the tower's white steel on the right with Edo-purple labels.
+    "tokyo-oshiage": {
+        "kanji": "押上", "romaji": "SKYTREE", "layout": "capsules",
+        "palette": {
+            "base": "#0d1022", "mantle": "#080a17",
+            "surface0": "#171b36", "surface1": "#23284c", "surface2": "#333a66",
+            "text": "#eef4ff", "subtext": "#a6afd3", "accent": "#8fd3f4",
+            "red": "#e0566b", "green": "#6cc39a", "yellow": "#f2d27a",
+            "blue": "#5b8be0", "cyan": "#8fd3f4", "teal": "#5fbfb8",
+            "orange": "#f09a5e", "pink": "#d99ad6", "lavender": "#a68be0",
+            "star_cyan": "#8fd3f4", "star_pink": "#b07ad8", "star_blue": "#5b8be0",
+        },
+        "label": "#6b3fa0", "clock_label": "#cdeeff",
+        "css": {
+            "L_BG": "linear-gradient(90deg, #1f6fa8, #5e3f99)", "L_FG": "#ffffff",
+            "L_BORDER": "alpha(#cdeeff, 0.45)",
+            "C_BG": "#0d1022", "C_BORDER": "alpha(#8fd3f4, 0.6)",
+            "WS_FG": "#cfe6ff", "WS_EMPTY": "alpha(#cfe6ff, 0.35)",
+            "WS_ACT_BG": "#8fd3f4", "WS_ACT_FG": "#0d1022",
+            "R_BG": "linear-gradient(90deg, #e6f5fd, #e2d8f4)", "R_FG": "#1a1638",
+            "R_BORDER": "alpha(#ffffff, 0.6)",
+            "WARN": "#9a4a00", "CRIT": "#b0122f",
+        },
+        "extra_css": """
+#tk-left { box-shadow: 0 0 6px alpha(#8fd3f4, 0.35); }
+""",
+    },
+    # 新橋 Shimbashi - after-work yakitori under the railway arches: a
+    # 炭 binchotan-charcoal capsule glowing at the edge like embers, a
+    # 赤提灯 red-lantern current desktop, and a mug of beer on the right
+    # (泡 foam over 琥珀 amber) with soy-red labels.
+    "tokyo-shimbashi": {
+        "kanji": "新橋", "romaji": "YAKITORI", "layout": "capsules",
+        "palette": {
+            "base": "#161312", "mantle": "#0e0c0b",
+            "surface0": "#24201e", "surface1": "#35302c", "surface2": "#4a433e",
+            "text": "#f6ead6", "subtext": "#bfae98", "accent": "#ff6a1f",
+            "red": "#d8312a", "green": "#8fa35a", "yellow": "#f2b33d",
+            "blue": "#6f8fb0", "cyan": "#8fb8b5", "teal": "#6f9f8f",
+            "orange": "#ff6a1f", "pink": "#e59a8a", "lavender": "#a593ad",
+            "star_cyan": "#f2b33d", "star_pink": "#d8312a", "star_blue": "#6f8fb0",
+        },
+        "label": "#9b1c14", "clock_label": "#ff8a3d",
+        "css": {
+            "L_BG": "linear-gradient(180deg, #3a3532, #1a1715)", "L_FG": "#f6ead6",
+            "L_BORDER": "alpha(#ff6a1f, 0.8)",
+            "C_BG": "#161312", "C_BORDER": "alpha(#ff6a1f, 0.45)",
+            "WS_FG": "#f0d9b8", "WS_EMPTY": "alpha(#f0d9b8, 0.35)",
+            "WS_ACT_BG": "#d8312a", "WS_ACT_FG": "#fff4e6",
+            "R_BG": "linear-gradient(180deg, #fffaf0 0%, #fff3d6 22%, #f6c24a 26%, #e39a1c 100%)",
+            "R_FG": "#2a1606", "R_BORDER": "alpha(#fff6e0, 0.85)",
+            "WARN": "#7a2a00", "CRIT": "#8f1010",
+        },
+        "extra_css": """
+#tk-left { box-shadow: 0 0 6px alpha(#ff5a1f, 0.45); }
+""",
+    },
+    # 祇園 Gion - the teahouse lanes of Kyoto's geisha district: pills of
+    # 弁柄 bengara-red latticework with 簪 hairpin-gold labels, a sign in
+    # 白粉 white face powder with 紅 lip-red letters, a black lacquer obi
+    # clock, and a powder-white current desktop.
+    "kyoto-gion": {
+        "kanji": "祇園", "romaji": "MAIKO", "layout": "pills",
+        "palette": {
+            "base": "#1a0f0e", "mantle": "#120a09",
+            "surface0": "#2a1816", "surface1": "#3e2420", "surface2": "#55332d",
+            "text": "#fbf3ea", "subtext": "#cdb3a6", "accent": "#d7003a",
+            "red": "#d7003a", "green": "#7f9a6a", "yellow": "#e8c46a",
+            "blue": "#6c7fae", "cyan": "#8fb3b3", "teal": "#6f9a8c",
+            "orange": "#d8783f", "pink": "#f0a6b4", "lavender": "#b29ac4",
+            "star_cyan": "#e8c46a", "star_pink": "#d7003a", "star_blue": "#6c7fae",
+        },
+        "label": "#f0c96a", "clock_label": "#e8c46a",
+        "css": {
+            "PILL_BG": "repeating-linear-gradient(90deg, #8e3526 0px, #8e3526 6px, #74271b 6px, #74271b 7px)",
+            "PILL_FG": "#fbf3ea", "PILL_BORDER": "alpha(#f0c96a, 0.4)",
+            "PILL_SHADOW": "0 1px 3px alpha(#000000, 0.45)",
+            "PLACE_BG": "#fbf6ef", "PLACE_FG": "#c8002f", "PLACE_BORDER": "#d7003a",
+            "CLOCK_BG": "linear-gradient(180deg, #2a2222, #0f0b0b)", "CLOCK_FG": "#fbf3ea",
+            "CLOCK_BORDER": "#e8c46a",
+            "WS_FG": "#fbf3ea", "WS_EMPTY": "alpha(#fbf3ea, 0.4)",
+            "WS_ACT_BG": "#fbf6ef", "WS_ACT_FG": "#9a1a22",
+            "WARN": "#ffd27a", "CRIT": "#ffb8c0",
+        },
+    },
+    # 伏見稲荷 Fushimi Inari - the tunnel of a thousand torii: every pill a
+    # 朱 vermilion gate with its black 笠木 top beam and the donors' names
+    # inked in 墨 black for labels, a 白狐 white-fox sign and a 苔 moss
+    # clock from the mountain path.
+    "kyoto-fushimi-inari": {
+        "kanji": "伏見稲荷", "romaji": "SENBON TORII", "layout": "pills",
+        "palette": {
+            "base": "#1b1411", "mantle": "#120d0b",
+            "surface0": "#2a1f1a", "surface1": "#3d2d25", "surface2": "#554035",
+            "text": "#fff3e8", "subtext": "#d1b6a2", "accent": "#e8461a",
+            "red": "#e8461a", "green": "#6f8f4a", "yellow": "#f2c14e",
+            "blue": "#5f7fa8", "cyan": "#7fb0a8", "teal": "#5f9a80",
+            "orange": "#f07a2a", "pink": "#f0a08a", "lavender": "#a894b8",
+            "star_cyan": "#f2c14e", "star_pink": "#e8461a", "star_blue": "#5f7fa8",
+        },
+        "label": "#1c1210", "clock_label": "#ffb07a",
+        "css": {
+            "PILL_BG": "linear-gradient(180deg, #1c1210 0%, #1c1210 17%, #ea5320 18%, #c93c12 100%)",
+            "PILL_FG": "#fff6ec", "PILL_BORDER": "alpha(#1c1210, 0.85)",
+            "PILL_SHADOW": "0 1px 3px alpha(#000000, 0.5)",
+            "PLACE_BG": "#f6f1e6", "PLACE_FG": "#c93c12", "PLACE_BORDER": "#ea5320",
+            "CLOCK_BG": "linear-gradient(180deg, #4f6b3a, #34492a)", "CLOCK_FG": "#f6f1e6",
+            "CLOCK_BORDER": "alpha(#ea5320, 0.7)",
+            "WS_FG": "#fff6ec", "WS_EMPTY": "alpha(#fff6ec, 0.45)",
+            "WS_ACT_BG": "#1c1210", "WS_ACT_FG": "#ffb07a",
+            "WARN": "#ffe48a", "CRIT": "#ffe14a",
+        },
+        "extra_css": """
+#battery.warning:not(.charging),
+#battery.critical:not(.charging) { background: #1c1210; color: #ff7a4a; }
+""",
+    },
+    # 道頓堀 Dotonbori - Osaka's canal of signs, where you 食い倒れ eat until
+    # you drop: the giant crab's 蟹 red-orange on the left, dark canal water
+    # with neon reflections for the desktops (a yellow-neon current one), and
+    # the running man's 空色 sky blue on the right with crab-red labels.
+    "osaka-dotonbori": {
+        "kanji": "道頓堀", "romaji": "KUIDAORE", "layout": "capsules",
+        "palette": {
+            "base": "#0b1a2e", "mantle": "#071222",
+            "surface0": "#12263f", "surface1": "#1c3554", "surface2": "#2a4a6f",
+            "text": "#f2f6ff", "subtext": "#a5b6cf", "accent": "#ffd23f",
+            "red": "#e8352a", "green": "#5fd38a", "yellow": "#ffd23f",
+            "blue": "#3fa0e8", "cyan": "#6fd6f2", "teal": "#3fc0b0",
+            "orange": "#ff8a2a", "pink": "#ff7ab0", "lavender": "#a88cf0",
+            "star_cyan": "#6fd6f2", "star_pink": "#e8352a", "star_blue": "#3fa0e8",
+        },
+        "label": "#c8102e", "clock_label": "#ffd23f",
+        "css": {
+            "L_BG": "linear-gradient(90deg, #c8241c, #ee5a1c)", "L_FG": "#fff6e8",
+            "L_BORDER": "alpha(#ffd23f, 0.75)",
+            "C_BG": "#0b1a2e", "C_BORDER": "alpha(#6fd6f2, 0.6)",
+            "WS_FG": "#cfe8ff", "WS_EMPTY": "alpha(#cfe8ff, 0.35)",
+            "WS_ACT_BG": "#ffd23f", "WS_ACT_FG": "#0b1a2e",
+            "R_BG": "linear-gradient(90deg, #a6e0fa, #eef9ff)", "R_FG": "#0b1a2e",
+            "R_BORDER": "alpha(#ffffff, 0.75)",
+            "WARN": "#8a3a00", "CRIT": "#a0101f",
+        },
+        "extra_css": """
+#tk-left { box-shadow: 0 0 6px alpha(#ff5a1f, 0.5); }
+#workspaces { box-shadow: 0 0 5px alpha(#6fd6f2, 0.35); }
+""",
+    },
+    # 富士山 Fuji from Lake Kawaguchi, as Hokusai printed it: the Great
+    # Wave's ベロ藍 Prussian blue with foam-white trim on the left, 和紙
+    # washi-paper desktops with an 赤富士 red-Fuji current one, and the
+    # dawn sky warming into the red mountain on the right.
+    "fuji-kawaguchiko": {
+        "kanji": "富士山", "romaji": "KAWAGUCHIKO", "layout": "capsules",
+        "palette": {
+            "base": "#10203a", "mantle": "#0a172b",
+            "surface0": "#1a2f50", "surface1": "#264068", "surface2": "#355584",
+            "text": "#f4ecd8", "subtext": "#b9b9b0", "accent": "#c4452f",
+            "red": "#c4452f", "green": "#6f9a6a", "yellow": "#e8c27a",
+            "blue": "#2f5f9a", "cyan": "#8fb8d0", "teal": "#5f9a98",
+            "orange": "#d9763a", "pink": "#e0a08f", "lavender": "#9a98c8",
+            "star_cyan": "#8fb8d0", "star_pink": "#c4452f", "star_blue": "#2f5f9a",
+        },
+        "label": "#1a3f7a", "clock_label": "#e8c27a",
+        "css": {
+            "L_BG": "linear-gradient(90deg, #0e2a55, #2f5f9a)", "L_FG": "#f6f1e2",
+            "L_BORDER": "#f6f1e2",
+            "C_BG": "#efe3c8", "C_BORDER": "alpha(#1a3f7a, 0.6)",
+            "WS_FG": "#1a3f7a", "WS_EMPTY": "alpha(#1a3f7a, 0.4)",
+            "WS_ACT_BG": "#c4452f", "WS_ACT_FG": "#f6f1e2",
+            "R_BG": "linear-gradient(90deg, #f3e2b8, #eab08a)", "R_FG": "#2a1a14",
+            "R_BORDER": "alpha(#fff6e0, 0.7)",
+            "WARN": "#8a2a00", "CRIT": "#a0101f",
+        },
+    },
+    # ねぶた Nebuta - Aomori's summer festival of giant paper warriors lit
+    # from inside: glowing 和紙 paper pills outlined in 墨 ink like the
+    # floats' painted lines, a bold 紅 red sign, a 群青 ultramarine clock,
+    # and a red current desktop.
+    "aomori-nebuta": {
+        "kanji": "ねぶた", "romaji": "AOMORI", "layout": "pills",
+        "palette": {
+            "base": "#0c0d1a", "mantle": "#07080f",
+            "surface0": "#171a2e", "surface1": "#232843", "surface2": "#33395c",
+            "text": "#fff8e6", "subtext": "#b8b6c8", "accent": "#e0262b",
+            "red": "#e0262b", "green": "#2f9a4f", "yellow": "#f6c12a",
+            "blue": "#1f5fb8", "cyan": "#3fb0d8", "teal": "#2fa08a",
+            "orange": "#f07a1a", "pink": "#f07aa0", "lavender": "#8f6fd0",
+            "star_cyan": "#f6c12a", "star_pink": "#e0262b", "star_blue": "#1f5fb8",
+        },
+        "label": "#d0141f", "clock_label": "#ffe48a",
+        "css": {
+            "PILL_BG": "linear-gradient(180deg, #fffbea, #ffe9a6)", "PILL_FG": "#15110c",
+            "PILL_BORDER": "#15110c",
+            "PILL_SHADOW": "0 0 7px alpha(#ffcf5a, 0.65)",
+            "PLACE_BG": "#e0262b", "PLACE_FG": "#fff8e6", "PLACE_BORDER": "#15110c",
+            "CLOCK_BG": "#1f4fb0", "CLOCK_FG": "#fff8e6", "CLOCK_BORDER": "#15110c",
+            "WS_FG": "#15110c", "WS_EMPTY": "alpha(#15110c, 0.35)",
+            "WS_ACT_BG": "#e0262b", "WS_ACT_FG": "#fff8e6",
+            "WARN": "#a04a00", "CRIT": "#c0101a",
+        },
+    },
+    # 地獄 Jigoku - Beppu's "hells", hot springs too hot to bathe in: pills
+    # of the 海地獄 sea hell's cobalt water, the 血の池地獄 blood-pond hell's
+    # red as the sign, a clock of 湯気 steam, and steam rising off every pill.
+    "beppu-jigoku": {
+        "kanji": "地獄", "romaji": "BEPPU ONSEN", "layout": "pills",
+        "palette": {
+            "base": "#0a1a2e", "mantle": "#06111f",
+            "surface0": "#10263f", "surface1": "#183554", "surface2": "#24496f",
+            "text": "#f2f8fc", "subtext": "#a8bccf", "accent": "#2f8fe0",
+            "red": "#b8241c", "green": "#6fc0a0", "yellow": "#f0d080",
+            "blue": "#2f8fe0", "cyan": "#7fd0f0", "teal": "#4fb8b8",
+            "orange": "#e8704a", "pink": "#f0a0a0", "lavender": "#a0a8e0",
+            "star_cyan": "#7fd0f0", "star_pink": "#b8241c", "star_blue": "#2f8fe0",
+        },
+        "label": "#ffc4b4", "clock_label": "#b8241c",
+        "css": {
+            "PILL_BG": "linear-gradient(180deg, #2f9ae6, #1a6cc0)", "PILL_FG": "#ffffff",
+            "PILL_BORDER": "alpha(#e8f6ff, 0.55)",
+            "PILL_SHADOW": "0 0 7px alpha(#e8f6ff, 0.35)",
+            "PLACE_BG": "linear-gradient(180deg, #c42a1e, #8f1712)", "PLACE_FG": "#fff0ea",
+            "PLACE_BORDER": "alpha(#e8f6ff, 0.7)",
+            "CLOCK_BG": "linear-gradient(180deg, #ffffff, #dce8f0)", "CLOCK_FG": "#0a2a4a",
+            "CLOCK_BORDER": "alpha(#ffffff, 0.8)",
+            "WS_FG": "#ffffff", "WS_EMPTY": "alpha(#ffffff, 0.45)",
+            "WS_ACT_BG": "#f2f8fc", "WS_ACT_FG": "#1a5fb0",
+            "WARN": "#ffe08a", "CRIT": "#ffd0c4",
+        },
+        "extra_css": """
+#battery.warning:not(.charging),
+#battery.critical:not(.charging) { background: #b8241c; color: #ffffff; }
+""",
+    },
 }
 
-TOKYO_STATS = ["custom/weather", "custom/hayabune", "custom/claude-context", "cpu", "memory", "pulseaudio", "network",
+TOKYO_STATS =["custom/weather", "custom/hayabune", "custom/claude-context", "cpu", "memory", "pulseaudio", "network",
                "battery", "bluetooth", "custom/power-profile",
                "custom/notification-silencing-indicator", "custom/caffeine",
                "custom/update"]

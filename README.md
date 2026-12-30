@@ -94,7 +94,7 @@ There are also standalone i3+Catppuccin rice scripts — the predecessors of the
   - [🛟 Rollback Safety Net](#-rollback-safety-net)
   - [⚠️ i3 Script Known Limitations & Caveats](#️-i3-script-known-limitations--caveats)
 - [🪟 Rice popup windows](#-rice-popup-windows)
-- [🗼 Tokyo bar themes](#-tokyo-bar-themes)
+- [🏯 Japan bar themes](#-japan-bar-themes)
 - [🧭 Rice App Menu (Mod+Alt+Space)](#-rice-app-menu-modaltspace)
 - [📜 License](#-license)
 - [🙏 Acknowledgments](#-acknowledgments)
@@ -734,7 +734,7 @@ An **OpenMandriva port** exists alongside it: [`openmandriva-sway-setup.sh`](ope
 >
 > So **don't** run `dnf remove gnome-*` or `dnf group remove`. To slim GNOME down safely, answer **yes** to the installer's optional *"remove optional GNOME apps"* prompt instead — it removes only the safe, unused apps (Software, Maps, Weather, Tour, Tweaks, …) and keeps the login stack, keyring and the calendar backend. A calculator is covered by **qalculate-gtk** (installed in its place).
 
-> **Optional: Hayabune.** The installer also asks whether to install [Hayabune](https://github.com/ms4ndst/hayabune), a keyboard-first Gmail + Google Calendar client in this rice's look. It's cloned to `~/.local/share/hayabune` (re-running the installer updates it), signs in through GNOME Online Accounts (no API keys), and `app-theme-sync.sh` keeps it in the active desktop theme. Every bar theme has a Hayabune module next to the clock: unread mail and the next meeting (a 便 pill in the Tokyo themes); click it to open Hayabune. Without Hayabune the module stays hidden. Hayabune starts hidden at login (`hayabune --background`), so new-mail notifications and the bar module work without opening it; it does nothing until you've signed in. Middle-click a notification for its actions in rofi: Hayabune's *archive* and *mark read*, for example.
+> **Optional: Hayabune.** The installer also asks whether to install [Hayabune](https://github.com/ms4ndst/hayabune), a keyboard-first Gmail + Google Calendar client in this rice's look. It's cloned to `~/.local/share/hayabune` (re-running the installer updates it), signs in through GNOME Online Accounts (no API keys), and `app-theme-sync.sh` keeps it in the active desktop theme. Every bar theme has a Hayabune module next to the clock: unread mail and the next meeting (a 便 pill in the Japan themes); click it to open Hayabune. Without Hayabune the module stays hidden. Hayabune starts hidden at login (`hayabune --background`), so new-mail notifications and the bar module work without opening it; it does nothing until you've signed in. Middle-click a notification for its actions in rofi: Hayabune's *archive* and *mark read*, for example.
 
 ---
 
@@ -911,7 +911,7 @@ niri isn't in Fedora's repositories, so the script enables the upstream author's
 >
 > So **don't** run `dnf remove gnome-*` or `dnf group remove`. To slim GNOME down safely, answer **yes** to the installer's optional *"remove optional GNOME apps"* prompt instead — it removes only the safe, unused apps (Software, Maps, Weather, Tour, Tweaks, …) and keeps the login stack, keyring and the calendar backend. A calculator is covered by **qalculate-gtk** (installed in its place).
 
-> **Optional: Hayabune.** The installer also asks whether to install [Hayabune](https://github.com/ms4ndst/hayabune), a keyboard-first Gmail + Google Calendar client in this rice's look. It's cloned to `~/.local/share/hayabune` (re-running the installer updates it), signs in through GNOME Online Accounts (no API keys), and `app-theme-sync.sh` keeps it in the active desktop theme. Every bar theme has a Hayabune module next to the clock: unread mail and the next meeting (a 便 pill in the Tokyo themes); click it to open Hayabune. Without Hayabune the module stays hidden. Hayabune starts hidden at login (`hayabune --background`), so new-mail notifications and the bar module work without opening it; it does nothing until you've signed in. Middle-click a notification for its actions in rofi: Hayabune's *archive* and *mark read*, for example.
+> **Optional: Hayabune.** The installer also asks whether to install [Hayabune](https://github.com/ms4ndst/hayabune), a keyboard-first Gmail + Google Calendar client in this rice's look. It's cloned to `~/.local/share/hayabune` (re-running the installer updates it), signs in through GNOME Online Accounts (no API keys), and `app-theme-sync.sh` keeps it in the active desktop theme. Every bar theme has a Hayabune module next to the clock: unread mail and the next meeting (a 便 pill in the Japan themes); click it to open Hayabune. Without Hayabune the module stays hidden. Hayabune starts hidden at login (`hayabune --background`), so new-mail notifications and the bar module work without opening it; it does nothing until you've signed in. Middle-click a notification for its actions in rofi: Hayabune's *archive* and *mark read*, for example.
 
 ### ⚙️ NiriMod & Settings
 
@@ -1468,9 +1468,9 @@ The previews are pictures rendered in advance with demo data, not live bars: the
 
 ---
 
-# 🗼 Tokyo bar themes
+# 🏯 Japan bar themes
 
-Sixteen of this rice's own desktop themes (niri and Sway), each named after a place in Tokyo. They label the bar in Japanese; this is what the characters mean. Pick one in App Menu → Desktop Theme, under **Custom**.
+Twenty-four of this rice's own desktop themes (niri and Sway), each named after a place in Japan: sixteen in Tokyo, the rest in Kyoto, Osaka, Aomori, Beppu and at Mt Fuji. The name is always `<city>-<place>`. They label the bar in Japanese; this is what the characters mean. Pick one in App Menu → Desktop Theme, under **Custom**.
 
 ### The place sign
 
@@ -1494,6 +1494,14 @@ The sign at the far left is the place's name. Click it to open the theme picker.
 | `tokyo-tsukiji` | 築地 | Tsukiji | built land (reclaimed from the sea) | The fish market: crushed ice, indigo shop curtains and salmon |
 | `tokyo-shimokitazawa` | 下北沢 | Shimokitazawa | lower northern marsh | Secondhand shops and record stores: worn denim and mustard stitching |
 | `tokyo-kagurazaka` | 神楽坂 | Kagurazaka | slope of sacred music (*kagura*) | The old geisha quarter after dark: black fences and paper lanterns |
+| `tokyo-oshiage` | 押上 | Oshiage | push up | Tokyo Skytree's two lightings: *iki* (pale river blue) and *miyabi* (Edo purple) |
+| `tokyo-shimbashi` | 新橋 | Shimbashi | new bridge | Yakitori under the railway arches: charcoal embers, a red lantern and a beer |
+| `kyoto-gion` | 祇園 | Gion | deity's garden (after Gion Shōja, the Buddha's Jetavana monastery) | Kyoto's geisha district: red lattice teahouses, a *maiko*'s white face powder and red lips |
+| `kyoto-fushimi-inari` | 伏見稲荷 | Fushimi Inari | Fushimi (lie down and look) + Inari (rice bearer, the god of rice) | The tunnel of a thousand vermilion torii, each with its black top beam, and a white fox |
+| `osaka-dotonbori` | 道頓堀 | Dōtonbori | Dōton's canal (after the merchant who dug it) | Osaka's canal of giant signs and *kuidaore*, eating until you drop: the crab's red, the running man's sky blue |
+| `fuji-kawaguchiko` | 富士山 | Fujisan | wealth + warrior + mountain (chosen for the sound) | Mt Fuji from Lake Kawaguchi as Hokusai printed it: Prussian-blue waves, washi paper and the red Fuji at dawn |
+| `aomori-nebuta` | ねぶた | Nebuta | (written in kana; perhaps from *nemuri-nagashi*, floating away sleepiness) | Aomori's festival of giant paper warriors lit from inside, outlined in black ink |
+| `beppu-jigoku` | 地獄 | Jigoku | hell (earth + prison) | Beppu's hot springs too hot to bathe in: the cobalt "sea hell", the red "blood-pond hell" and steam |
 
 The literal meanings are those of the characters. Place names are often older than their spelling, so they don't always explain where a name comes from.
 
@@ -1531,7 +1539,7 @@ The date you get by clicking the clock uses 年 (year), 月 (month) and 日 (day
 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
 
 <details>
-<summary>Pictures of all sixteen bars</summary>
+<summary>Pictures of all twenty-four bars</summary>
 
 `tokyo-shibuya`<br>
 <img src="waybar-previews/tokyo-shibuya.png" alt="The tokyo-shibuya bar" width="852">
@@ -1580,6 +1588,30 @@ The date you get by clicking the clock uses 年 (year), 月 (month) and 日 (day
 
 `tokyo-kagurazaka`<br>
 <img src="waybar-previews/tokyo-kagurazaka.png" alt="The tokyo-kagurazaka bar" width="852">
+
+`tokyo-oshiage`<br>
+<img src="waybar-previews/tokyo-oshiage.png" alt="The tokyo-oshiage bar" width="852">
+
+`tokyo-shimbashi`<br>
+<img src="waybar-previews/tokyo-shimbashi.png" alt="The tokyo-shimbashi bar" width="852">
+
+`kyoto-gion`<br>
+<img src="waybar-previews/kyoto-gion.png" alt="The kyoto-gion bar" width="852">
+
+`kyoto-fushimi-inari`<br>
+<img src="waybar-previews/kyoto-fushimi-inari.png" alt="The kyoto-fushimi-inari bar" width="852">
+
+`osaka-dotonbori`<br>
+<img src="waybar-previews/osaka-dotonbori.png" alt="The osaka-dotonbori bar" width="852">
+
+`fuji-kawaguchiko`<br>
+<img src="waybar-previews/fuji-kawaguchiko.png" alt="The fuji-kawaguchiko bar" width="852">
+
+`aomori-nebuta`<br>
+<img src="waybar-previews/aomori-nebuta.png" alt="The aomori-nebuta bar" width="852">
+
+`beppu-jigoku`<br>
+<img src="waybar-previews/beppu-jigoku.png" alt="The beppu-jigoku bar" width="852">
 
 </details>
 
