@@ -391,8 +391,8 @@ _RGBA_TRIPLE_RE = re.compile(r"(rgba?\(\s*)(\d+)(\s*,\s*)(\d+)(\s*,\s*)(\d+)")
 
 
 def fix_action_button_contrast(css, light_fg):
-    """Suggested/destructive action buttons get DARK text on an accent/red
-    background (see the templates). A handful of palettes have dark
+    """Suggested/destructive action buttons (and ticked checkboxes) get DARK
+    text on an accent/red background (see the templates). A handful of palettes have dark
     accents or dark reds, where that pairing is unreadable - verified on
     the HANCORE collection (six themes). Flip any action-button state
     block whose text/background luminance gap is too small over to the
@@ -416,7 +416,7 @@ def fix_action_button_contrast(css, light_fg):
             return block
         return block.replace(fg, light_fg, 1)
 
-    return re.sub(r"button\.(?:suggested|destructive)-action[^{]*\{[^}]*\}",
+    return re.sub(r"(?:button\.(?:suggested|destructive)-action|\bcheck:checked)[^{]*\{[^}]*\}",
                   fix, css)
 
 
@@ -449,6 +449,45 @@ def build_gtk3_css(template_text, classification, colors):
 
     css = _RGBA_TRIPLE_RE.sub(rgba_sub, css)
     return css
+
+
+def _lum(rgb):
+    return (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255.0
+
+
+def is_light(base):
+    return _lum(hex_to_rgb(base)) > 0.5
+
+
+_WHITE_TEXT_RE = re.compile(r"(?<![-\w])color:\s*(?:white|#fff(?:fff)?)\b")
+_COLOR_RE = re.compile(r"#([0-9a-fA-F]{6})\b|rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)"
+                       r"(?:\s*,\s*([\d.]+))?")
+
+
+def adapt_gtk3_to_light(css, base, text):
+    """The GTK3 template was drawn dark, and writes some white text and black
+    shadows as keywords, which the palette substitution can't see. On a light
+    palette that is white on pale grey, and a black shadow under dark text
+    that looks like smeared bold (first noticed in tooltips). White text stays
+    only where the same rule paints a background dark enough to carry it."""
+    css = re.sub(r"((?:text|-gtk-icon)-shadow:\s*)0 1px black", r"\1none", css)
+    base_rgb = hex_to_rgb(base)
+
+    def fix(m):
+        block = m.group(0)
+        if not _WHITE_TEXT_RE.search(block):
+            return block
+        bg_lum = _lum(base_rgb)
+        bg = re.search(r"(?<![-\w])background(?:-color|-image)?:\s*([^;}]+)", block)
+        c = _COLOR_RE.search(bg.group(1)) if bg else None
+        if c:
+            rgb = hex_to_rgb("#" + c.group(1)) if c.group(1) else \
+                tuple(int(c.group(i)) for i in (2, 3, 4))
+            a = float(c.group(5)) if c.group(5) else 1.0
+            bg_lum = _lum([a * x + (1 - a) * y for x, y in zip(rgb, base_rgb)])
+        return block if bg_lum < 0.5 else _WHITE_TEXT_RE.sub("color: " + text, block)
+
+    return re.sub(r"\{[^{}]*\}", fix, css)
 
 
 def main():
@@ -507,6 +546,9 @@ def main():
         gtk3_css = build_gtk3_css(gtk3_template, gtk3_classification, colors)
         gtk3_css = fix_action_button_contrast(gtk3_css,
                                               resolve_gtk3_roles(colors)["text"])
+        gtk3_roles = resolve_gtk3_roles(colors)
+        if is_light(gtk3_roles["base"]):
+            gtk3_css = adapt_gtk3_to_light(gtk3_css, gtk3_roles["base"], gtk3_roles["text"])
         gtk3_dir = os.path.join(theme_dir, "gtk-3.0")
         os.makedirs(gtk3_dir, exist_ok=True)
         with open(os.path.join(gtk3_dir, "gtk.css"), "w", encoding="utf-8") as f:

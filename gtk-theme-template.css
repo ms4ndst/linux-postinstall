@@ -414,7 +414,7 @@ checkbutton check:checked,
 radiobutton radio:checked {
   background-color: #cba6f7;
   border-color: #cba6f7;
-  color: #cdd6f4;
+  color: #1e1e2e;
 }
 
 /* ---------- Progress / level bars ---------- */
