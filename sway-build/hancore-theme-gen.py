@@ -1764,6 +1764,15 @@ def write_text(path, content):
 # are traditional Japanese colors (nippon-iro), named in the comments.
 TOKYO_PARENT = "v7.2"
 
+# Every pill of the "pills" layout, for a theme's extra_css that restyles them
+# all at once (Koenji's sharp corners, Awa's stitched borders).
+TOKYO_PILL_SEL = (
+    "#custom-place, #workspaces, #mpris, #clock, #custom-weather, "
+    "#custom-hayabune, #custom-claude-context, #cpu, #memory, #pulseaudio, "
+    "#network, #battery, #bluetooth, #custom-power-profile, "
+    "#custom-notification-silencing-indicator, #custom-caffeine, "
+    "#custom-update, #custom-tray-arrow, #tray")
+
 TOKYO_THEMES = {
     # 渋谷 Shibuya - the scramble crossing at night under the giant screens:
     # 瑠璃 lapis flowing into 躑躅 azalea magenta, 山吹 gold for the current
@@ -2453,9 +2462,467 @@ TOKYO_THEMES = {
 #battery.critical:not(.charging) { background: #b8241c; color: #ffffff; }
 """,
     },
+    # 神保町 Jimbocho - the secondhand book town: pills of 古紙 aged paper
+    # with sepia ink and 千歳緑 bookcloth-green labels, an 臙脂 oxblood
+    # cloth binding with gilt letters for the sign, a leather clock.
+    "tokyo-jimbocho": {
+        "kanji": "神保町", "romaji": "BOOK TOWN", "layout": "pills",
+        "palette": {
+            "base": "#1e1812", "mantle": "#15110c",
+            "surface0": "#2c241b", "surface1": "#3e3326", "surface2": "#554636",
+            "text": "#f3e8cf", "subtext": "#c4b293", "accent": "#e8c87a",
+            "red": "#9a3434", "green": "#4f7a52", "yellow": "#e8c87a",
+            "blue": "#5f7a9a", "cyan": "#7fa5a0", "teal": "#5f8f7a",
+            "orange": "#c9803f", "pink": "#c99a8f", "lavender": "#9a8fae",
+            "star_cyan": "#e8c87a", "star_pink": "#9a3434", "star_blue": "#4f7a52",
+        },
+        "label": "#2f5a3c", "clock_label": "#e8c87a",
+        "css": {
+            "PILL_BG": "linear-gradient(180deg, #f1e5c6, #e0cca0)", "PILL_FG": "#3a2a18",
+            "PILL_BORDER": "alpha(#8a6a3e, 0.55)",
+            "PILL_SHADOW": "0 1px 3px alpha(#000000, 0.4)",
+            "PLACE_BG": "linear-gradient(180deg, #7a3030, #5c2222)", "PLACE_FG": "#f0d48a",
+            "PLACE_BORDER": "#e8c87a",
+            "CLOCK_BG": "linear-gradient(180deg, #3e2e22, #261b13)", "CLOCK_FG": "#f3e8cf",
+            "CLOCK_BORDER": "alpha(#e8c87a, 0.6)",
+            "WS_FG": "#3a2a18", "WS_EMPTY": "alpha(#3a2a18, 0.35)",
+            "WS_ACT_BG": "#2f5a3c", "WS_ACT_FG": "#f3e8cf",
+            "WARN": "#8a4a00", "CRIT": "#9a1a1a",
+        },
+    },
+    # 丸の内 Marunouchi - Tokyo Station's 1914 red-brick front: a 煉瓦 brick
+    # capsule trimmed in white stone, a slate dome with a 青緑 verdigris
+    # current desktop, and white granite on the right with brick labels.
+    "tokyo-marunouchi": {
+        "kanji": "丸の内", "romaji": "TOKYO STATION", "layout": "capsules",
+        "palette": {
+            "base": "#161b21", "mantle": "#0f1318",
+            "surface0": "#212831", "surface1": "#2f3843", "surface2": "#414c59",
+            "text": "#f6f1e6", "subtext": "#b2b4b4", "accent": "#7fb8a8",
+            "red": "#b5502f", "green": "#7fb8a8", "yellow": "#e8c98a",
+            "blue": "#6a8cb0", "cyan": "#8fc4c0", "teal": "#6fa89a",
+            "orange": "#d07a4a", "pink": "#d8a090", "lavender": "#a0a0c4",
+            "star_cyan": "#7fb8a8", "star_pink": "#b5502f", "star_blue": "#6a8cb0",
+        },
+        "label": "#9a3b22", "clock_label": "#f6e3b0",
+        "css": {
+            "L_BG": "linear-gradient(180deg, #b8532f, #8c3820)", "L_FG": "#fdf8ee",
+            "L_BORDER": "#f2eee4",
+            "C_BG": "#2b3640", "C_BORDER": "alpha(#7fb8a8, 0.6)",
+            "WS_FG": "#dfe6e6", "WS_EMPTY": "alpha(#dfe6e6, 0.35)",
+            "WS_ACT_BG": "#7fb8a8", "WS_ACT_FG": "#161b21",
+            "R_BG": "linear-gradient(180deg, #f7f4ed, #e0dbd0)", "R_FG": "#2b2620",
+            "R_BORDER": "alpha(#ffffff, 0.7)",
+            "WARN": "#8a4000", "CRIT": "#a0101f",
+        },
+    },
+    # 六本木 Roppongi - the art district at midnight: a 牡丹 peony-magenta to
+    # violet capsule, black-glass desktops with a 銀 silver current one, and
+    # dark tower glass on the right with magenta labels.
+    "tokyo-roppongi": {
+        "kanji": "六本木", "romaji": "MIDNIGHT", "layout": "capsules",
+        "palette": {
+            "base": "#0b0b10", "mantle": "#060609",
+            "surface0": "#16161e", "surface1": "#23232f", "surface2": "#343445",
+            "text": "#eef0f6", "subtext": "#a4a7b8", "accent": "#ff4fb0",
+            "red": "#ff4f6a", "green": "#5fd8a8", "yellow": "#ffd86a",
+            "blue": "#6a8cff", "cyan": "#6fd8f0", "teal": "#4fc0b0",
+            "orange": "#ff9a5a", "pink": "#ff4fb0", "lavender": "#9a7aff",
+            "star_cyan": "#dfe3ea", "star_pink": "#ff4fb0", "star_blue": "#6a5aff",
+        },
+        "label": "#ff4fb0", "clock_label": "#ffd6ef",
+        "css": {
+            "L_BG": "linear-gradient(90deg, #c8146f, #5a2bd0)", "L_FG": "#ffffff",
+            "L_BORDER": "alpha(#ffffff, 0.3)",
+            "C_BG": "#0b0b10", "C_BORDER": "alpha(#dfe3ea, 0.55)",
+            "WS_FG": "#dfe3ea", "WS_EMPTY": "alpha(#dfe3ea, 0.35)",
+            "WS_ACT_BG": "#dfe3ea", "WS_ACT_FG": "#0b0b10",
+            "R_BG": "linear-gradient(90deg, #15161c, #241a2c)", "R_FG": "#eef0f6",
+            "R_BORDER": "alpha(#ff4fb0, 0.6)",
+            "WARN": "#ffd86a", "CRIT": "#ff6a7a",
+        },
+    },
+    # 高円寺 Koenji - punk live houses and photocopied flyers: square-cornered
+    # 墨 black pills taped in safety yellow, a yellow sign with black letters
+    # and a torn-poster 紅 red clock.
+    "tokyo-koenji": {
+        "kanji": "高円寺", "romaji": "PUNK", "layout": "pills",
+        "palette": {
+            "base": "#111111", "mantle": "#0a0a0a",
+            "surface0": "#1c1c1c", "surface1": "#2a2a2a", "surface2": "#3c3c3c",
+            "text": "#f2f0ea", "subtext": "#b0aea6", "accent": "#ffd400",
+            "red": "#e0201c", "green": "#7ac74f", "yellow": "#ffd400",
+            "blue": "#4f8fe0", "cyan": "#5fc8d8", "teal": "#4fb0a0",
+            "orange": "#ff8a1c", "pink": "#ff6a9a", "lavender": "#a08ad8",
+            "star_cyan": "#ffd400", "star_pink": "#e0201c", "star_blue": "#f2f0ea",
+        },
+        "label": "#ffd400", "clock_label": "#ffd400",
+        "css": {
+            "PILL_BG": "#141414", "PILL_FG": "#f2f0ea",
+            "PILL_BORDER": "#ffd400",
+            "PILL_SHADOW": "2px 2px 0 alpha(#ffd400, 0.35)",
+            "PLACE_BG": "#ffd400", "PLACE_FG": "#111111", "PLACE_BORDER": "#111111",
+            "CLOCK_BG": "#e0201c", "CLOCK_FG": "#ffffff", "CLOCK_BORDER": "#111111",
+            "WS_FG": "#f2f0ea", "WS_EMPTY": "alpha(#f2f0ea, 0.35)",
+            "WS_ACT_BG": "#ffd400", "WS_ACT_FG": "#111111",
+            "WARN": "#ff8a1c", "CRIT": "#ff4a44",
+        },
+        "extra_css": TOKYO_PILL_SEL + """ { border-radius: 3px; }
+#workspaces button { border-radius: 2px; }
+""",
+    },
+    # 池袋 Ikebukuro - Otome Road's anime shops and idol concerts: dark
+    # concert-hall pills, each edged by a different glowing ペンライト
+    # penlight, a pink sign, a cyan clock.
+    "tokyo-ikebukuro": {
+        "kanji": "池袋", "romaji": "OTOME ROAD", "layout": "pills",
+        "palette": {
+            "base": "#140f24", "mantle": "#0d0a19",
+            "surface0": "#1f1836", "surface1": "#2d2449", "surface2": "#3f3462",
+            "text": "#fdf0fa", "subtext": "#b9aed0", "accent": "#ff5fb0",
+            "red": "#ff4f7a", "green": "#5ff0a0", "yellow": "#ffe24f",
+            "blue": "#5f8fff", "cyan": "#3fe0ff", "teal": "#3fd0c0",
+            "orange": "#ffa04f", "pink": "#ff5fb0", "lavender": "#b07aff",
+            "star_cyan": "#3fe0ff", "star_pink": "#ff5fb0", "star_blue": "#b07aff",
+        },
+        "label": "#ff9fd8", "clock_label": "#7a1f5a",
+        "css": {
+            "PILL_BG": "#1a1430", "PILL_FG": "#fdf0fa",
+            "PILL_BORDER": "alpha(#ff5fb0, 0.8)",
+            "PILL_SHADOW": "0 0 6px alpha(#ff5fb0, 0.5)",
+            "PLACE_BG": "linear-gradient(90deg, #ff4fa8, #ff9fd8)", "PLACE_FG": "#ffffff",
+            "PLACE_BORDER": "#ffd6ef",
+            "CLOCK_BG": "#3fe0ff", "CLOCK_FG": "#140f24", "CLOCK_BORDER": "#d6f8ff",
+            "WS_FG": "#fdf0fa", "WS_EMPTY": "alpha(#fdf0fa, 0.35)",
+            "WS_ACT_BG": "#ff5fb0", "WS_ACT_FG": "#140f24",
+            "WARN": "#ffe24f", "CRIT": "#ff4f7a",
+        },
+        "extra_css": """
+#custom-weather { border-color: #ffe24f; box-shadow: 0 0 6px alpha(#ffe24f, 0.55); }
+#custom-hayabune { border-color: #ff5fb0; box-shadow: 0 0 6px alpha(#ff5fb0, 0.55); }
+#custom-claude-context { border-color: #b07aff; box-shadow: 0 0 6px alpha(#b07aff, 0.55); }
+#cpu { border-color: #3fe0ff; box-shadow: 0 0 6px alpha(#3fe0ff, 0.55); }
+#memory { border-color: #5ff0a0; box-shadow: 0 0 6px alpha(#5ff0a0, 0.55); }
+#pulseaudio { border-color: #ffa04f; box-shadow: 0 0 6px alpha(#ffa04f, 0.55); }
+#network { border-color: #5f8fff; box-shadow: 0 0 6px alpha(#5f8fff, 0.55); }
+#battery { border-color: #ff4f7a; box-shadow: 0 0 6px alpha(#ff4f7a, 0.55); }
+""",
+    },
+    # 嵐山 Arashiyama - the bamboo grove: a 若竹 young-bamboo capsule, the
+    # deep grove for the desktops with a shaft of light for the current
+    # one, and sunlight filtered through leaves on the right.
+    "kyoto-arashiyama": {
+        "kanji": "嵐山", "romaji": "BAMBOO GROVE", "layout": "capsules",
+        "palette": {
+            "base": "#0f1a0c", "mantle": "#0a1208",
+            "surface0": "#182814", "surface1": "#233a1c", "surface2": "#304f27",
+            "text": "#f0f6e0", "subtext": "#adc09a", "accent": "#9cc75a",
+            "red": "#c8553d", "green": "#9cc75a", "yellow": "#e8e07a",
+            "blue": "#5f8fa0", "cyan": "#7fc0a8", "teal": "#5fa87a",
+            "orange": "#d8964a", "pink": "#d8a09a", "lavender": "#a0a8c8",
+            "star_cyan": "#e8f2b0", "star_pink": "#9cc75a", "star_blue": "#5fa87a",
+        },
+        "label": "#3d6b1f", "clock_label": "#f0f8c8",
+        "css": {
+            "L_BG": "linear-gradient(90deg, #355e22, #74a23a)", "L_FG": "#f4f8e6",
+            "L_BORDER": "alpha(#d8ecb0, 0.5)",
+            "C_BG": "#0f1a0c", "C_BORDER": "alpha(#9cc75a, 0.5)",
+            "WS_FG": "#c8e0a0", "WS_EMPTY": "alpha(#c8e0a0, 0.35)",
+            "WS_ACT_BG": "#e8f2b0", "WS_ACT_FG": "#0f1a0c",
+            "R_BG": "linear-gradient(90deg, #eef6d6, #cde3a0)", "R_FG": "#1e2e12",
+            "R_BORDER": "alpha(#ffffff, 0.6)",
+            "WARN": "#8a4a00", "CRIT": "#a0201a",
+        },
+    },
+    # 龍安寺 Ryoanji - the zen rock garden: pills of raked white gravel, a
+    # sign in the 油土塀 oil-clay wall's ochre, a dark-stone clock and 苔
+    # moss for the labels and the current desktop.
+    "kyoto-ryoanji": {
+        "kanji": "龍安寺", "romaji": "ZEN GARDEN", "layout": "pills",
+        "palette": {
+            "base": "#1c1c1a", "mantle": "#131312",
+            "surface0": "#282826", "surface1": "#383835", "surface2": "#4c4c48",
+            "text": "#ecebe6", "subtext": "#b3b1a8", "accent": "#7a9a5a",
+            "red": "#a8553d", "green": "#7a9a5a", "yellow": "#d8c48a",
+            "blue": "#7a8ca0", "cyan": "#8fa8a5", "teal": "#6f9080",
+            "orange": "#b8844a", "pink": "#c4a09a", "lavender": "#a09aae",
+            "star_cyan": "#d9d6cf", "star_pink": "#8a6a4a", "star_blue": "#7a9a5a",
+        },
+        "label": "#4a6a32", "clock_label": "#9fbf7a",
+        "css": {
+            "PILL_BG": "repeating-linear-gradient(180deg, #dedbd3 0px, #dedbd3 3px, #cdc9c0 3px, #cdc9c0 4px)",
+            "PILL_FG": "#2c2a26", "PILL_BORDER": "alpha(#ffffff, 0.5)",
+            "PILL_SHADOW": "0 1px 3px alpha(#000000, 0.45)",
+            "PLACE_BG": "linear-gradient(180deg, #a07a52, #82603e)", "PLACE_FG": "#f6efe2",
+            "PLACE_BORDER": "alpha(#f6efe2, 0.4)",
+            "CLOCK_BG": "linear-gradient(180deg, #45433e, #2c2b28)", "CLOCK_FG": "#ecebe6",
+            "CLOCK_BORDER": "alpha(#dedbd3, 0.5)",
+            "WS_FG": "#2c2a26", "WS_EMPTY": "alpha(#2c2a26, 0.35)",
+            "WS_ACT_BG": "#5a7a42", "WS_ACT_FG": "#f6efe2",
+            "WARN": "#8a4a00", "CRIT": "#9a1a1a",
+        },
+    },
+    # 宇治 Uji - matcha and the tea ceremony: a 楽 raku-black tea bowl rimmed
+    # in green on the left, whisked 抹茶 matcha desktops with a froth-white
+    # current one, and the cream of the tea whisk's bamboo on the right.
+    "kyoto-uji": {
+        "kanji": "宇治", "romaji": "MATCHA", "layout": "capsules",
+        "palette": {
+            "base": "#1b1714", "mantle": "#12100e",
+            "surface0": "#27221d", "surface1": "#383129", "surface2": "#4d4438",
+            "text": "#f4f0e0", "subtext": "#bdb69a", "accent": "#9cb84a",
+            "red": "#b0503a", "green": "#9cb84a", "yellow": "#e0cf7a",
+            "blue": "#6a8a9a", "cyan": "#8fb0a0", "teal": "#6f9a7a",
+            "orange": "#c4884a", "pink": "#cfa090", "lavender": "#a09ab0",
+            "star_cyan": "#d7e6a0", "star_pink": "#9cb84a", "star_blue": "#6f9a7a",
+        },
+        "label": "#4f6e12", "clock_label": "#b8d46a",
+        "css": {
+            "L_BG": "linear-gradient(180deg, #342b24, #15110e)", "L_FG": "#f4f0e0",
+            "L_BORDER": "#9cb84a",
+            "C_BG": "linear-gradient(180deg, #8aa83e, #6f8c2c)", "C_BORDER": "alpha(#eef6c4, 0.6)",
+            "WS_FG": "#1b1714", "WS_EMPTY": "alpha(#1b1714, 0.45)",
+            "WS_ACT_BG": "#eef6c4", "WS_ACT_FG": "#1b1714",
+            "R_BG": "linear-gradient(90deg, #f4eed8, #ddcaa0)", "R_FG": "#2a1c0c",
+            "R_BORDER": "alpha(#ffffff, 0.6)",
+            "WARN": "#8a4000", "CRIT": "#9a1a1a",
+        },
+    },
+    # 春日 Kasuga - Nara's deer park and the bronze lanterns of Kasuga
+    # Taisha: 緑青 verdigris pills with deer-fawn labels, a 鹿 fawn sign and
+    # a cedar-dark clock lit like a lantern.
+    "nara-kasuga": {
+        "kanji": "春日", "romaji": "NARA PARK", "layout": "pills",
+        "palette": {
+            "base": "#141c1a", "mantle": "#0e1412",
+            "surface0": "#1f2a27", "surface1": "#2c3b37", "surface2": "#3d504b",
+            "text": "#f2ece0", "subtext": "#b2b9a8", "accent": "#e0a868",
+            "red": "#c0503a", "green": "#7fa88a", "yellow": "#ffd890",
+            "blue": "#6a8ca0", "cyan": "#8fc0b4", "teal": "#5f9a8a",
+            "orange": "#e0a868", "pink": "#d8a49a", "lavender": "#a09ab4",
+            "star_cyan": "#8fc0b4", "star_pink": "#e0a868", "star_blue": "#5f9a8a",
+        },
+        "label": "#f0c48a", "clock_label": "#ffd890",
+        "css": {
+            "PILL_BG": "linear-gradient(180deg, #4f7f72, #3a6358)", "PILL_FG": "#f2ece0",
+            "PILL_BORDER": "alpha(#a8d4c4, 0.45)",
+            "PILL_SHADOW": "0 1px 3px alpha(#000000, 0.45)",
+            "PLACE_BG": "linear-gradient(180deg, #d9a066, #b9783e)", "PLACE_FG": "#2a1608",
+            "PLACE_BORDER": "alpha(#fff3dc, 0.6)",
+            "CLOCK_BG": "linear-gradient(180deg, #33291c, #211a11)", "CLOCK_FG": "#f2ece0",
+            "CLOCK_BORDER": "alpha(#ffd890, 0.6)",
+            "WS_FG": "#f2ece0", "WS_EMPTY": "alpha(#f2ece0, 0.4)",
+            "WS_ACT_BG": "#e0a868", "WS_ACT_FG": "#141c1a",
+            "WARN": "#ffd890", "CRIT": "#ffb0a0",
+        },
+    },
+    # 宮島 Miyajima - the Itsukushima shrine gate standing in the sea: the
+    # Seto Inland Sea on the left, a 朱 vermilion torii for the current
+    # desktop, and the sunset behind the gate on the right.
+    "hiroshima-miyajima": {
+        "kanji": "宮島", "romaji": "ITSUKUSHIMA", "layout": "capsules",
+        "palette": {
+            "base": "#0e2236", "mantle": "#091828",
+            "surface0": "#163049", "surface1": "#20425f", "surface2": "#2e5779",
+            "text": "#f6f0ea", "subtext": "#a9bccc", "accent": "#e2512a",
+            "red": "#e2512a", "green": "#6fb89a", "yellow": "#f6c28a",
+            "blue": "#2a86a8", "cyan": "#7fc8d8", "teal": "#4fa8a0",
+            "orange": "#f08a6a", "pink": "#e89aba", "lavender": "#a8a0d8",
+            "star_cyan": "#7fc8d8", "star_pink": "#e2512a", "star_blue": "#2a86a8",
+        },
+        "label": "#12406a", "clock_label": "#ffd0a8",
+        "css": {
+            "L_BG": "linear-gradient(90deg, #12507a, #2a86a8)", "L_FG": "#f6f0ea",
+            "L_BORDER": "alpha(#bfe6f0, 0.5)",
+            "C_BG": "#0e2236", "C_BORDER": "alpha(#e2512a, 0.6)",
+            "WS_FG": "#cfe2ee", "WS_EMPTY": "alpha(#cfe2ee, 0.35)",
+            "WS_ACT_BG": "#e2512a", "WS_ACT_FG": "#ffffff",
+            "R_BG": "linear-gradient(90deg, #f8d29a, #f3a07e, #e08aa8)", "R_FG": "#241020",
+            "R_BORDER": "alpha(#fff0e0, 0.7)",
+            "WARN": "#6a2a00", "CRIT": "#8a0a1a",
+        },
+    },
+    # 雪まつり Sapporo Snow Festival - snow sculptures lit up at night:
+    # packed-snow pills, each glowing in a different festival light, a lit
+    # ice sign, a night-sky clock and ice-blue for the current desktop.
+    "sapporo-yuki-matsuri": {
+        "kanji": "雪まつり", "romaji": "SAPPORO", "layout": "pills",
+        "palette": {
+            "base": "#101a33", "mantle": "#0a1224",
+            "surface0": "#182646", "surface1": "#23355c", "surface2": "#324877",
+            "text": "#f4f8ff", "subtext": "#a9b8d6", "accent": "#5fb0f0",
+            "red": "#e8506a", "green": "#6fd0a8", "yellow": "#ffd87a",
+            "blue": "#4f8ae0", "cyan": "#8fd8f8", "teal": "#5fc0c0",
+            "orange": "#ffa86a", "pink": "#ff9fd0", "lavender": "#a890f0",
+            "star_cyan": "#8fd8f8", "star_pink": "#ff9fd0", "star_blue": "#4f8ae0",
+        },
+        "label": "#5a3fb0", "clock_label": "#8fd8f8",
+        "css": {
+            "PILL_BG": "linear-gradient(180deg, #ffffff, #e2ecf6)", "PILL_FG": "#1a2a44",
+            "PILL_BORDER": "alpha(#ffffff, 0.9)",
+            "PILL_SHADOW": "0 0 6px alpha(#bfe6ff, 0.5)",
+            "PLACE_BG": "linear-gradient(90deg, #5a3fb0, #2a8fd0)", "PLACE_FG": "#ffffff",
+            "PLACE_BORDER": "#e2ecf6",
+            "CLOCK_BG": "#101a33", "CLOCK_FG": "#f4f8ff", "CLOCK_BORDER": "#8fd8f8",
+            "WS_FG": "#1a2a44", "WS_EMPTY": "alpha(#1a2a44, 0.35)",
+            "WS_ACT_BG": "#2a6fb8", "WS_ACT_FG": "#ffffff",
+            "WARN": "#8a4000", "CRIT": "#a8102a",
+        },
+        "extra_css": """
+#custom-weather { box-shadow: 0 0 7px alpha(#ffd87a, 0.7); }
+#custom-hayabune { box-shadow: 0 0 7px alpha(#ff9fd0, 0.7); }
+#custom-claude-context { box-shadow: 0 0 7px alpha(#a890f0, 0.7); }
+#cpu { box-shadow: 0 0 7px alpha(#8fd8f8, 0.7); }
+#memory { box-shadow: 0 0 7px alpha(#6fd0a8, 0.7); }
+#pulseaudio { box-shadow: 0 0 7px alpha(#ffa86a, 0.7); }
+#network { box-shadow: 0 0 7px alpha(#4f8ae0, 0.7); }
+#battery { box-shadow: 0 0 7px alpha(#ff9fd0, 0.7); }
+""",
+    },
+    # 富良野 Furano - Hokkaido's lavender fields in July: a ラベンダー
+    # lavender capsule, dark field-soil desktops with a 芥子 poppy-red current
+    # one, and a pale lavender haze on the right with poppy labels.
+    "hokkaido-furano": {
+        "kanji": "富良野", "romaji": "LAVENDER", "layout": "capsules",
+        "palette": {
+            "base": "#1d1726", "mantle": "#140f1b",
+            "surface0": "#2a2236", "surface1": "#3a3049", "surface2": "#4e4262",
+            "text": "#f6f0ff", "subtext": "#bcb0d0", "accent": "#a98be0",
+            "red": "#e0403a", "green": "#8fbf6a", "yellow": "#f6d860",
+            "blue": "#7a8ae0", "cyan": "#8fc8d8", "teal": "#6fb0a0",
+            "orange": "#f09a5a", "pink": "#f0a0c8", "lavender": "#a98be0",
+            "star_cyan": "#f6d860", "star_pink": "#e0403a", "star_blue": "#a98be0",
+        },
+        "label": "#c22a24", "clock_label": "#fff2a8",
+        "css": {
+            "L_BG": "linear-gradient(90deg, #6f50ae, #a585dc)", "L_FG": "#ffffff",
+            "L_BORDER": "alpha(#ffffff, 0.35)",
+            "C_BG": "#1d1726", "C_BORDER": "alpha(#a98be0, 0.6)",
+            "WS_FG": "#e0d4f6", "WS_EMPTY": "alpha(#e0d4f6, 0.35)",
+            "WS_ACT_BG": "#e0403a", "WS_ACT_FG": "#ffffff",
+            "R_BG": "linear-gradient(90deg, #efe8fc, #d6c8f2)", "R_FG": "#2a1f3a",
+            "R_BORDER": "alpha(#ffffff, 0.65)",
+            "WARN": "#8a4000", "CRIT": "#a0101a",
+        },
+    },
+    # 白川郷 Shirakawa-go - thatched 合掌造り gassho farmhouses lit up under
+    # snow: thatch pills with snow on their roofs, warm window-amber labels,
+    # a snowy-night sign and a lamplit clock.
+    "gifu-shirakawa-go": {
+        "kanji": "白川郷", "romaji": "GASSHO", "layout": "pills",
+        "palette": {
+            "base": "#121a2c", "mantle": "#0c121f",
+            "surface0": "#1c263d", "surface1": "#283550", "surface2": "#384868",
+            "text": "#fbf1dc", "subtext": "#b8b4ae", "accent": "#ffc35a",
+            "red": "#c8503a", "green": "#7fa07a", "yellow": "#ffcf6a",
+            "blue": "#6a8ac0", "cyan": "#9fc4e0", "teal": "#6fa0a0",
+            "orange": "#f0a940", "pink": "#e0a8a0", "lavender": "#a8a8d0",
+            "star_cyan": "#dfeaff", "star_pink": "#ffc35a", "star_blue": "#6a8ac0",
+        },
+        "label": "#ffcf6a", "clock_label": "#7a3a0a",
+        "css": {
+            "PILL_BG": "linear-gradient(180deg, #f4f8ff 0%, #f4f8ff 20%, #8a6a3e 23%, #67492a 100%)",
+            "PILL_FG": "#fbf1dc", "PILL_BORDER": "alpha(#dfeaff, 0.6)",
+            "PILL_SHADOW": "0 1px 3px alpha(#000000, 0.5)",
+            "PLACE_BG": "#1c2c4a", "PLACE_FG": "#ffffff", "PLACE_BORDER": "#dfeaff",
+            "CLOCK_BG": "linear-gradient(180deg, #ffd98a, #f0a940)", "CLOCK_FG": "#2a1606",
+            "CLOCK_BORDER": "alpha(#fff3d0, 0.8)",
+            "WS_FG": "#fbf1dc", "WS_EMPTY": "alpha(#fbf1dc, 0.4)",
+            "WS_ACT_BG": "#ffc35a", "WS_ACT_FG": "#2a1606",
+            "WARN": "#ffe08a", "CRIT": "#ffb0a0",
+        },
+    },
+    # 地獄谷 Jigokudani - the snow monkeys' hot spring: the steaming pool's
+    # 青磁 celadon water on the left, dark volcanic rock with a monkey-face
+    # pink current desktop, and snow and grey fur on the right.
+    "nagano-jigokudani": {
+        "kanji": "地獄谷", "romaji": "SNOW MONKEYS", "layout": "capsules",
+        "palette": {
+            "base": "#1a1d1f", "mantle": "#121416",
+            "surface0": "#262a2d", "surface1": "#353a3e", "surface2": "#484e53",
+            "text": "#f4f2ef", "subtext": "#b4b2ac", "accent": "#f0a29a",
+            "red": "#b84a4a", "green": "#7fb09a", "yellow": "#e8d08a",
+            "blue": "#6a90a8", "cyan": "#8fc8c4", "teal": "#5fa3a0",
+            "orange": "#d8906a", "pink": "#f0a29a", "lavender": "#a8a4c0",
+            "star_cyan": "#8fc8c4", "star_pink": "#f0a29a", "star_blue": "#5fa3a0",
+        },
+        "label": "#b84a4a", "clock_label": "#ffd8d0",
+        "css": {
+            "L_BG": "linear-gradient(90deg, #3a7378, #5fa3a0)", "L_FG": "#ffffff",
+            "L_BORDER": "alpha(#ffffff, 0.45)",
+            "C_BG": "#1a1d1f", "C_BORDER": "alpha(#8fc8c4, 0.5)",
+            "WS_FG": "#dcdad6", "WS_EMPTY": "alpha(#dcdad6, 0.35)",
+            "WS_ACT_BG": "#f0a29a", "WS_ACT_FG": "#1a1d1f",
+            "R_BG": "linear-gradient(90deg, #f6f4f1, #d6cdc2)", "R_FG": "#2a221c",
+            "R_BORDER": "alpha(#ffffff, 0.7)",
+            "WARN": "#8a4000", "CRIT": "#9a1a1a",
+        },
+        "extra_css": """
+#tk-left { box-shadow: 0 0 7px alpha(#ffffff, 0.3); }
+""",
+    },
+    # 首里 Shuri - the Ryukyu kingdom's castle and its 紅型 bingata dyes:
+    # coral-sea pills with bingata-yellow labels, a Shuri Castle red sign
+    # with gold letters, a bingata-yellow clock and a coral current desktop.
+    "okinawa-shuri": {
+        "kanji": "首里", "romaji": "RYUKYU", "layout": "pills",
+        "palette": {
+            "base": "#0c2328", "mantle": "#08181c",
+            "surface0": "#12333a", "surface1": "#1b4750", "surface2": "#275e69",
+            "text": "#f4fbfa", "subtext": "#a5c4c4", "accent": "#1fb0b8",
+            "red": "#c8281e", "green": "#5fc890", "yellow": "#ffe14a",
+            "blue": "#3f8fd0", "cyan": "#3fd0d8", "teal": "#1fb0b8",
+            "orange": "#ff9a4a", "pink": "#ff8a7a", "lavender": "#a8a0e0",
+            "star_cyan": "#3fd0d8", "star_pink": "#ff8a7a", "star_blue": "#ffe14a",
+        },
+        "label": "#ffe14a", "clock_label": "#a81e16",
+        "css": {
+            "PILL_BG": "linear-gradient(180deg, #23b8c0, #138c9c)", "PILL_FG": "#ffffff",
+            "PILL_BORDER": "alpha(#d8fbfa, 0.55)",
+            "PILL_SHADOW": "0 1px 3px alpha(#000000, 0.4)",
+            "PLACE_BG": "linear-gradient(180deg, #d0301f, #a81e16)", "PLACE_FG": "#f6d36a",
+            "PLACE_BORDER": "#f2c94a",
+            "CLOCK_BG": "#f6c93a", "CLOCK_FG": "#2a1a06", "CLOCK_BORDER": "#fff2b0",
+            "WS_FG": "#ffffff", "WS_EMPTY": "alpha(#ffffff, 0.45)",
+            "WS_ACT_BG": "#ff8a7a", "WS_ACT_FG": "#2a0e0a",
+            "WARN": "#ffe14a", "CRIT": "#ffd0c8",
+        },
+        "extra_css": """
+#battery.warning:not(.charging),
+#battery.critical:not(.charging) { background: #c8281e; color: #ffffff; }
+""",
+    },
+    # 阿波 Awa - Tokushima's 藍染 indigo dyeing: layered-indigo pills with
+    # white 刺し子 sashiko stitching for borders, a sign left white by the
+    # resist, and a 甕覗 "peek into the vat" palest-indigo clock.
+    "tokushima-awa": {
+        "kanji": "阿波", "romaji": "AIZOME", "layout": "pills",
+        "palette": {
+            "base": "#0e1630", "mantle": "#090f22",
+            "surface0": "#162142", "surface1": "#203058", "surface2": "#2d4272",
+            "text": "#eef2fa", "subtext": "#a8b6d4", "accent": "#9fc0e8",
+            "red": "#c8505a", "green": "#6fa89a", "yellow": "#e8d48a",
+            "blue": "#3f5fa8", "cyan": "#9fc0e8", "teal": "#5f98a8",
+            "orange": "#d8905a", "pink": "#d8a0b0", "lavender": "#a0a0d8",
+            "star_cyan": "#cfe3ee", "star_pink": "#9fc0e8", "star_blue": "#3f5fa8",
+        },
+        "label": "#9fc0e8", "clock_label": "#1b2a6e",
+        "css": {
+            "PILL_BG": "linear-gradient(180deg, #26396c, #1b2a54)", "PILL_FG": "#eef2fa",
+            "PILL_BORDER": "alpha(#eef2fa, 0.75)",
+            "PILL_SHADOW": "0 1px 3px alpha(#000000, 0.45)",
+            "PLACE_BG": "#f4f6fb", "PLACE_FG": "#1b2a6e", "PLACE_BORDER": "#1b2a6e",
+            "CLOCK_BG": "#cfe3ee", "CLOCK_FG": "#0e1a3a", "CLOCK_BORDER": "#1b2a6e",
+            "WS_FG": "#eef2fa", "WS_EMPTY": "alpha(#eef2fa, 0.4)",
+            "WS_ACT_BG": "#eef2fa", "WS_ACT_FG": "#1b2a6e",
+            "WARN": "#ffe08a", "CRIT": "#ffb8c0",
+        },
+        "extra_css": TOKYO_PILL_SEL + """ { border-style: dashed; }
+""",
+    },
 }
 
-TOKYO_STATS =["custom/weather", "custom/hayabune", "custom/claude-context", "cpu", "memory", "pulseaudio", "network",
+TOKYO_STATS = ["custom/weather", "custom/hayabune", "custom/claude-context", "cpu", "memory", "pulseaudio", "network",
                "battery", "bluetooth", "custom/power-profile",
                "custom/notification-silencing-indicator", "custom/caffeine",
                "custom/update"]

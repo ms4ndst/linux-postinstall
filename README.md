@@ -1470,7 +1470,7 @@ The previews are pictures rendered in advance with demo data, not live bars: the
 
 # 🏯 Japan bar themes
 
-Twenty-four of this rice's own desktop themes (niri and Sway), each named after a place in Japan: sixteen in Tokyo, the rest in Kyoto, Osaka, Aomori, Beppu and at Mt Fuji. The name is always `<city>-<place>`. They label the bar in Japanese; this is what the characters mean. Pick one in App Menu → Desktop Theme, under **Custom**.
+Forty of this rice's own desktop themes (niri and Sway), each named after a place in Japan: twenty-three in Tokyo, the rest around the country, from Hokkaido to Okinawa. The name is always `<city>-<place>`. They label the bar in Japanese; this is what the characters mean. Pick one in App Menu → Desktop Theme, under **Custom**.
 
 ### The place sign
 
@@ -1502,6 +1502,22 @@ The sign at the far left is the place's name. Click it to open the theme picker.
 | `fuji-kawaguchiko` | 富士山 | Fujisan | wealth + warrior + mountain (chosen for the sound) | Mt Fuji from Lake Kawaguchi as Hokusai printed it: Prussian-blue waves, washi paper and the red Fuji at dawn |
 | `aomori-nebuta` | ねぶた | Nebuta | (written in kana; perhaps from *nemuri-nagashi*, floating away sleepiness) | Aomori's festival of giant paper warriors lit from inside, outlined in black ink |
 | `beppu-jigoku` | 地獄 | Jigoku | hell (earth + prison) | Beppu's hot springs too hot to bathe in: the cobalt "sea hell", the red "blood-pond hell" and steam |
+| `tokyo-jimbocho` | 神保町 | Jimbōchō | Jimbo town (after the samurai Jimbo Nagaharu's estate) | The secondhand book town: aged paper, bookcloth green and a gilt-lettered binding |
+| `tokyo-marunouchi` | 丸の内 | Marunouchi | inside the circle (the castle moat) | Tokyo Station's red-brick front, white stone trim and green copper domes |
+| `tokyo-roppongi` | 六本木 | Roppongi | six trees | The art district at midnight: magenta and violet light, black glass and silver |
+| `tokyo-koenji` | 高円寺 | Kōenji | high round temple (named after the temple) | Punk live houses and photocopied flyers: square black pills taped in safety yellow |
+| `tokyo-ikebukuro` | 池袋 | Ikebukuro | pond bag | Otome Road's anime shops and idol concerts: every pill edged by a different glowing penlight |
+| `kyoto-arashiyama` | 嵐山 | Arashiyama | storm mountain | The bamboo grove, and the light filtering through it |
+| `kyoto-ryoanji` | 龍安寺 | Ryōanji | temple of the peaceful dragon | The zen rock garden: raked white gravel, a clay wall, dark stone and moss |
+| `kyoto-uji` | 宇治 | Uji | (an old name, written for its sound) | Matcha and the tea ceremony: a black raku tea bowl, whisked green tea and a bamboo whisk |
+| `nara-kasuga` | 春日 | Kasuga | spring sun | Nara's deer park and the bronze lanterns of Kasuga Taisha shrine |
+| `hiroshima-miyajima` | 宮島 | Miyajima | shrine island | The vermilion Itsukushima gate standing in the sea, with the sunset behind it |
+| `sapporo-yuki-matsuri` | 雪まつり | Yuki Matsuri | snow festival | Sapporo's snow sculptures, each lit up in a different colour at night |
+| `hokkaido-furano` | 富良野 | Furano | (from the Ainu name; the kanji are for the sound) | Lavender fields in July, with red poppies |
+| `gifu-shirakawa-go` | 白川郷 | Shirakawa-gō | white river village | Thatched *gasshō* farmhouses lit up under snow: every pill has snow on its roof |
+| `nagano-jigokudani` | 地獄谷 | Jigokudani | hell valley | The snow monkeys' hot spring: steaming water, dark rock and pink monkey faces |
+| `okinawa-shuri` | 首里 | Shuri | head + village | Shuri Castle's red and gold, the coral sea and the bright yellow of *bingata* dyeing |
+| `tokushima-awa` | 阿波 | Awa | (the old province's name, written for its sound) | Indigo dyeing (*aizome*): indigo pills with white *sashiko* stitching |
 
 The literal meanings are those of the characters. Place names are often older than their spelling, so they don't always explain where a name comes from.
 
@@ -1539,7 +1555,7 @@ The date you get by clicking the clock uses 年 (year), 月 (month) and 日 (day
 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
 
 <details>
-<summary>Pictures of all twenty-four bars</summary>
+<summary>Pictures of all forty bars</summary>
 
 `tokyo-shibuya`<br>
 <img src="waybar-previews/tokyo-shibuya.png" alt="The tokyo-shibuya bar" width="852">
@@ -1612,6 +1628,54 @@ The date you get by clicking the clock uses 年 (year), 月 (month) and 日 (day
 
 `beppu-jigoku`<br>
 <img src="waybar-previews/beppu-jigoku.png" alt="The beppu-jigoku bar" width="852">
+
+`tokyo-jimbocho`<br>
+<img src="waybar-previews/tokyo-jimbocho.png" alt="The tokyo-jimbocho bar" width="852">
+
+`tokyo-marunouchi`<br>
+<img src="waybar-previews/tokyo-marunouchi.png" alt="The tokyo-marunouchi bar" width="852">
+
+`tokyo-roppongi`<br>
+<img src="waybar-previews/tokyo-roppongi.png" alt="The tokyo-roppongi bar" width="852">
+
+`tokyo-koenji`<br>
+<img src="waybar-previews/tokyo-koenji.png" alt="The tokyo-koenji bar" width="852">
+
+`tokyo-ikebukuro`<br>
+<img src="waybar-previews/tokyo-ikebukuro.png" alt="The tokyo-ikebukuro bar" width="852">
+
+`kyoto-arashiyama`<br>
+<img src="waybar-previews/kyoto-arashiyama.png" alt="The kyoto-arashiyama bar" width="852">
+
+`kyoto-ryoanji`<br>
+<img src="waybar-previews/kyoto-ryoanji.png" alt="The kyoto-ryoanji bar" width="852">
+
+`kyoto-uji`<br>
+<img src="waybar-previews/kyoto-uji.png" alt="The kyoto-uji bar" width="852">
+
+`nara-kasuga`<br>
+<img src="waybar-previews/nara-kasuga.png" alt="The nara-kasuga bar" width="852">
+
+`hiroshima-miyajima`<br>
+<img src="waybar-previews/hiroshima-miyajima.png" alt="The hiroshima-miyajima bar" width="852">
+
+`sapporo-yuki-matsuri`<br>
+<img src="waybar-previews/sapporo-yuki-matsuri.png" alt="The sapporo-yuki-matsuri bar" width="852">
+
+`hokkaido-furano`<br>
+<img src="waybar-previews/hokkaido-furano.png" alt="The hokkaido-furano bar" width="852">
+
+`gifu-shirakawa-go`<br>
+<img src="waybar-previews/gifu-shirakawa-go.png" alt="The gifu-shirakawa-go bar" width="852">
+
+`nagano-jigokudani`<br>
+<img src="waybar-previews/nagano-jigokudani.png" alt="The nagano-jigokudani bar" width="852">
+
+`okinawa-shuri`<br>
+<img src="waybar-previews/okinawa-shuri.png" alt="The okinawa-shuri bar" width="852">
+
+`tokushima-awa`<br>
+<img src="waybar-previews/tokushima-awa.png" alt="The tokushima-awa bar" width="852">
 
 </details>
 
