@@ -1470,7 +1470,7 @@ The previews are pictures rendered in advance with demo data, not live bars: the
 
 # 🏯 Japan bar themes
 
-Forty of this rice's own desktop themes (niri and Sway), each named after a place in Japan: twenty-three in Tokyo, the rest around the country, from Hokkaido to Okinawa. The name is always `<city>-<place>`. They label the bar in Japanese; this is what the characters mean. Pick one in App Menu → Desktop Theme, under **Custom**.
+Forty of this rice's own desktop themes (niri and Sway), each named after a place in Japan: twenty-three in Tokyo, the rest around the country, from Hokkaido to Okinawa. The name is always `<city>-<place>`. They label the bar in Japanese; this is what the characters mean. Pick one in App Menu → Desktop Theme, under **Japan**.
 
 ### The place sign
 

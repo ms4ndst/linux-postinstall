@@ -70,11 +70,12 @@ row.category { padding: 14px 14px; }
 ROW_WIDTH = 1220   # window 1280 minus row padding
 
 ROOT = "Desktop Themes"
-# Always listed, in this order (Custom even while empty); any other category
+# Always listed, in this order (even while empty); any other category
 # name found in a marker file is listed after them.
-CATEGORIES = ("HANCORE", "Custom")
+CATEGORIES = ("HANCORE", "Japan", "Custom")
 CATEGORY_INFO = {
     "HANCORE": "The original HANCORE-linux waybar theme collection",
+    "Japan": "Bars inspired by places in Japan, Tokyo to Okinawa",
     "Custom": "Your own themes",
 }
 EMPTY_CUSTOM = ("No custom themes yet.\n\nA theme is listed here when its folder "

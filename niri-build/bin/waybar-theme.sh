@@ -70,14 +70,14 @@ fi
 if [ -z "$CHOSEN" ]; then
   # Two steps, like the preview picker: "Desktop Themes \ <category>", then a
   # theme in it. A theme's category is the first line of themes/<name>/category
-  # (written by the installer); no file means HANCORE. Custom is always offered.
+  # (written by the installer); no file means HANCORE. Japan and Custom are always offered.
   declare -A CAT_OF=()
-  CATS=(HANCORE Custom)
+  CATS=(HANCORE Japan Custom)
   for n in "${NAMES[@]}"; do
     c="HANCORE"
     if [ -f "$WAYBAR_THEMES_DIR/$n/category" ]; then
       read -r c < "$WAYBAR_THEMES_DIR/$n/category" || true
-      case "${c,,}" in hancore|"") c="HANCORE" ;; custom) c="Custom" ;; esac
+      case "${c,,}" in hancore|"") c="HANCORE" ;; japan) c="Japan" ;; custom) c="Custom" ;; esac
     fi
     CAT_OF[$n]="$c"
     [[ " ${CATS[*]} " == *" $c "* ]] || CATS+=("$c")

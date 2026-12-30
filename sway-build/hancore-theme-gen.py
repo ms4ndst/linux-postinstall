@@ -1747,7 +1747,7 @@ def write_text(path, content):
 
 
 # ------------------------------------------------------------------ tokyo --
-# Tokyo neighborhood themes (category Custom). Unlike the other derived themes
+# Japan themes, Tokyo and beyond (category Japan, their own picker submenu). Unlike the other derived themes
 # these are NOT a recolored upstream bar: each gets its own layout and its own
 # stylesheet from the templates below. Only the module definitions (exec
 # paths, click actions, icons - already adapted to this rice) come from the
@@ -3463,7 +3463,8 @@ def main():
     # rice-synthesized themes (built from an upstream theme's source)
     src_by_name = {d.name.lower(): d for d in src_conf.iterdir() if d.is_dir()}
     derived = [(n, p, "HANCORE") for n, p in DERIVED_THEMES.items()]
-    derived += [(n, p, "Custom") for n, p in CUSTOM_THEMES.items()]
+    derived += [(n, p, "Japan" if n in TOKYO_THEMES else "Custom")
+                for n, p in CUSTOM_THEMES.items()]
     for name, parent, category in derived:
         d = src_by_name.get(parent)
         if d is None or not (d / "config.jsonc").is_file():

@@ -2823,14 +2823,14 @@ fi
 if [ -z "$CHOSEN" ]; then
   # Two steps, like the preview picker: "Desktop Themes \ <category>", then a
   # theme in it. A theme's category is the first line of themes/<name>/category
-  # (written by the installer); no file means HANCORE. Custom is always offered.
+  # (written by the installer); no file means HANCORE. Japan and Custom are always offered.
   declare -A CAT_OF=()
-  CATS=(HANCORE Custom)
+  CATS=(HANCORE Japan Custom)
   for n in "${NAMES[@]}"; do
     c="HANCORE"
     if [ -f "$WAYBAR_THEMES_DIR/$n/category" ]; then
       read -r c < "$WAYBAR_THEMES_DIR/$n/category" || true
-      case "${c,,}" in hancore|"") c="HANCORE" ;; custom) c="Custom" ;; esac
+      case "${c,,}" in hancore|"") c="HANCORE" ;; japan) c="Japan" ;; custom) c="Custom" ;; esac
     fi
     CAT_OF[$n]="$c"
     [[ " ${CATS[*]} " == *" $c "* ]] || CATS+=("$c")
@@ -6840,11 +6840,12 @@ row.category { padding: 14px 14px; }
 ROW_WIDTH = 1220   # window 1280 minus row padding
 
 ROOT = "Desktop Themes"
-# Always listed, in this order (Custom even while empty); any other category
+# Always listed, in this order (even while empty); any other category
 # name found in a marker file is listed after them.
-CATEGORIES = ("HANCORE", "Custom")
+CATEGORIES = ("HANCORE", "Japan", "Custom")
 CATEGORY_INFO = {
     "HANCORE": "The original HANCORE-linux waybar theme collection",
+    "Japan": "Bars inspired by places in Japan, Tokyo to Okinawa",
     "Custom": "Your own themes",
 }
 EMPTY_CUSTOM = ("No custom themes yet.\n\nA theme is listed here when its folder "
@@ -10123,7 +10124,7 @@ def write_text(path, content):
 
 
 # ------------------------------------------------------------------ tokyo --
-# Tokyo neighborhood themes (category Custom). Unlike the other derived themes
+# Japan themes, Tokyo and beyond (category Japan, their own picker submenu). Unlike the other derived themes
 # these are NOT a recolored upstream bar: each gets its own layout and its own
 # stylesheet from the templates below. Only the module definitions (exec
 # paths, click actions, icons - already adapted to this rice) come from the
@@ -11839,7 +11840,8 @@ def main():
     # rice-synthesized themes (built from an upstream theme's source)
     src_by_name = {d.name.lower(): d for d in src_conf.iterdir() if d.is_dir()}
     derived = [(n, p, "HANCORE") for n, p in DERIVED_THEMES.items()]
-    derived += [(n, p, "Custom") for n, p in CUSTOM_THEMES.items()]
+    derived += [(n, p, "Japan" if n in TOKYO_THEMES else "Custom")
+                for n, p in CUSTOM_THEMES.items()]
     for name, parent, category in derived:
         d = src_by_name.get(parent)
         if d is None or not (d / "config.jsonc").is_file():
