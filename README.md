@@ -95,6 +95,7 @@ There are also standalone i3+Catppuccin rice scripts — the predecessors of the
   - [⚠️ i3 Script Known Limitations & Caveats](#️-i3-script-known-limitations--caveats)
 - [🪟 Rice popup windows](#-rice-popup-windows)
 - [🏯 Japan bar themes](#-japan-bar-themes)
+- [☁️ Soft bar themes](#️-soft-bar-themes)
 - [🧭 Rice App Menu (Mod+Alt+Space)](#-rice-app-menu-modaltspace)
 - [📜 License](#-license)
 - [🙏 Acknowledgments](#-acknowledgments)
@@ -1679,6 +1680,22 @@ The date you get by clicking the clock uses 年 (year), 月 (month) and 日 (day
 <img src="waybar-previews/tokushima-awa.png" alt="The tokushima-awa bar" width="852">
 
 </details>
+
+---
+
+# ☁️ Soft bar themes
+
+Two desktop themes (niri and Sway) in a soft-UI (neumorphic) look, a light one and a dark one. Pick one in App Menu → Desktop Theme, under **Soft**.
+
+`soft-light`<br>
+<img src="waybar-previews/soft-light.png" alt="The soft-light bar" width="852">
+
+`soft-dark`<br>
+<img src="waybar-previews/soft-dark.png" alt="The soft-dark bar" width="852">
+
+The bar is a rounded panel floating on the wallpaper. Raised cards hold the readouts; the desktop switcher and the clock are pressed in. CPU, memory and disk each have a small fill track, in steps of 10 %, that turns from slate to orange at 80 %. Orange is the only accent: the current desktop, a meeting about to start, and the caffeine switch while it's on. The orange dot at the far left opens the theme picker.
+
+The text is set in Red Hat Text, which the installers add where the distro packages it; otherwise the bar uses Inter or JetBrainsMono.
 
 ---
 

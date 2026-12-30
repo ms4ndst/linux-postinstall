@@ -38,6 +38,51 @@ set_toml_key() {
 fg="$(hex "$(kc foreground)" '#cdd6f4')"
 accent="$(hex "$(awk '/active-color/{ gsub(/[",]/,"",$2); print $2; exit }' "$BORDERS_CURRENT" 2>/dev/null)" "$(hex "$(kc color5)" "$fg")")"
 
+# Light or dark, from the theme's background. Everything that only knows those
+# two (libadwaita, browsers, Electron apps) follows this one setting.
+theme_bg="$(hex "$(kc background)" '#1e1e2e')"
+if [ $(( (16#${theme_bg:1:2} * 299 + 16#${theme_bg:3:2} * 587 + 16#${theme_bg:5:2} * 114) / 1000 )) -gt 140 ]; then
+  theme_mode=light
+else
+  theme_mode=dark
+fi
+gsettings set org.gnome.desktop.interface color-scheme "prefer-$theme_mode" 2>/dev/null || true
+for f in "$HOME/.config/gtk-3.0/settings.ini" "$HOME/.config/gtk-4.0/settings.ini"; do
+  [ -f "$f" ] && sed -i "s/^gtk-application-prefer-dark-theme=.*/gtk-application-prefer-dark-theme=$([ "$theme_mode" = dark ] && echo 1 || echo 0)/" "$f"
+done
+# Icons: a "-Dark" icon set draws pale symbols, invisible on a light theme. Use
+# its light sibling meanwhile, and put the user's own pick back on the next dark
+# theme (unless they chose another set in between).
+icon_state="$HOME/.config/rice/icon-theme-dark"
+icon_now="$(gsettings get org.gnome.desktop.interface icon-theme 2>/dev/null | tr -d "'")"
+icon_new=""
+icon_light_of() {
+  local stem="${1%-[Dd]ark}" c d
+  for c in "$stem-Light" "$stem-light" "$stem"; do
+    for d in "$HOME/.local/share/icons" "$HOME/.icons" /usr/share/icons; do
+      # a cursor-only folder of that name doesn't count
+      [ -f "$d/$c/index.theme" ] && grep -q '^Directories=' "$d/$c/index.theme" \
+        && { printf '%s' "$c"; return; }
+    done
+  done
+}
+if [ "$theme_mode" = light ]; then
+  if [[ "$icon_now" == *-[Dd]ark ]]; then
+    icon_new="$(icon_light_of "$icon_now")"
+    [ -n "$icon_new" ] && { mkdir -p "${icon_state%/*}"; printf '%s\n' "$icon_now" > "$icon_state"; }
+  fi
+elif [ -f "$icon_state" ]; then
+  icon_was="$(cat "$icon_state")"
+  [ "$icon_now" = "$(icon_light_of "$icon_was")" ] && icon_new="$icon_was"
+  rm -f "$icon_state"
+fi
+if [ -n "$icon_new" ]; then
+  gsettings set org.gnome.desktop.interface icon-theme "$icon_new" 2>/dev/null || true
+  for f in "$HOME/.config/gtk-3.0/settings.ini" "$HOME/.config/gtk-4.0/settings.ini"; do
+    [ -f "$f" ] && sed -i "s/^gtk-icon-theme-name=.*/gtk-icon-theme-name=$icon_new/" "$f"
+  done
+fi
+
 if command -v cliamp >/dev/null 2>&1; then
   mkdir -p "$HOME/.config/cliamp/themes"
   cat > "$HOME/.config/cliamp/themes/rice.toml" <<TOML
@@ -117,7 +162,7 @@ if command -v hayabune >/dev/null 2>&1 || [ -d "$HOME/.config/hayabune" ]; then
   cat > "$HOME/.config/hayabune/themes/rice.toml.tmp" <<TOML
 # Written by ~/.local/bin/app-theme-sync.sh from the active desktop theme
 base = "$hb_bg"
-mantle = "$(hb_mix "$hb_bg" '#000000' 25)"
+mantle = "$(hb_mix "$hb_bg" '#000000' "$([ "$theme_mode" = light ] && echo 6 || echo 25)")"
 surface = "$(hb_mix "$hb_bg" "$hb_c0" 50)"
 overlay = "$hb_c8"
 text = "$fg"
@@ -150,7 +195,9 @@ if command -v ttt >/dev/null 2>&1; then
   # default background inherits kitty's background_opacity and shows the
   # wallpaper through the editor - the Strata problem - so deepen it ~18% to
   # render opaque while still reading as the theme's dark base.
-  ttt_darken() { printf '#%02x%02x%02x' $(( 16#${1:1:2}*82/100 )) $(( 16#${1:3:2}*82/100 )) $(( 16#${1:5:2}*82/100 )); }
+  # (only ~4% on a light theme, where 18% would turn the editor mid-grey)
+  ttt_pct=82; [ "$theme_mode" = light ] && ttt_pct=96
+  ttt_darken() { printf '#%02x%02x%02x' $(( 16#${1:1:2}*ttt_pct/100 )) $(( 16#${1:3:2}*ttt_pct/100 )) $(( 16#${1:5:2}*ttt_pct/100 )); }
   {
     printf 'background = "%s"\n' "$(ttt_darken "$(hex "$(kc background)" '#1e1e2e')")"
     printf 'foreground = "%s"\n' "$fg"
@@ -259,14 +306,51 @@ PY
 fi
 
 if command -v vibe >/dev/null 2>&1 || [ -d "$HOME/.vibe" ]; then
-  bg="$(hex "$(kc background)" '#1e1e2e')"
-  r=$((16#${bg:1:2})); g=$((16#${bg:3:2})); b=$((16#${bg:5:2}))
-  if [ $(( (r * 299 + g * 587 + b * 114) / 1000 )) -gt 140 ]; then
-    vibe_theme=ansi-light
-  else
-    vibe_theme=ansi-dark
-  fi
-  set_toml_key "$HOME/.vibe/config.toml" theme "$vibe_theme"
+  set_toml_key "$HOME/.vibe/config.toml" theme "ansi-$theme_mode"
+fi
+
+# cmux (terminal multiplexer, themed by its own cmux-theme tool): keep a "rice"
+# theme in the desktop's colors. It is applied only while it is the active cmux
+# theme, so picking any other one there turns the syncing off; `cmux-theme set
+# rice` turns it back on.
+if command -v cmux-theme >/dev/null 2>&1 && [ -d "$HOME/.config/cmux" ]; then
+  # ask before rewriting the file: cmux-theme finds the name by content
+  cmux_now="$(cmux-theme current 2>/dev/null)"
+  mkdir -p "$HOME/.config/cmux/themes"
+  python3 - "$KITTY_CURRENT" "$accent" "$theme_mode" "$HOME/.config/cmux/themes/rice.json" <<'CMUXEOF' || true
+import json, os, re, sys
+kitty, accent, mode, out = sys.argv[1:5]
+k = dict(re.findall(r"^(\w+)\s+(#[0-9a-fA-F]{6})\s*$", open(kitty, encoding="utf-8").read(), re.M))
+bg, fg = k["background"], k["foreground"]
+def mix(a, b, t):
+    return "#" + "".join("%02x" % round(int(a[i:i+2], 16) * (1 - t) + int(b[i:i+2], 16) * t)
+                         for i in (1, 3, 5))
+bar, hover, active = mix(bg, fg, .05), mix(bg, fg, .10), mix(bg, fg, .16)
+line, dim, sub = mix(bg, fg, .30), mix(bg, fg, .50), mix(bg, fg, .72)
+theme = {
+    "chrome": mode, "border_style": "rounded",
+    "border_active": accent, "border_inactive": line,
+    "notification_info": k["color4"], "notification_warning": k["color3"],
+    "notification_error": k["color1"],
+    "sidebar_rail": accent, "sidebar_active_bg": hover, "sidebar_selected_bg": hover,
+    "sidebar_fg": sub, "sidebar_selected_fg": fg, "sidebar_dim_fg": dim, "sidebar_border": line,
+    "tab_rail": accent, "tab_bg": hover, "tab_active_bg": active, "tab_bar_bg": bar,
+    "status_bg": bar, "status_fg": sub, "status_active_bg": hover, "status_active_fg": fg,
+    "status_dim_fg": dim, "selection_background": mix(bg, accent, .30), "dim_inactive": True,
+    "menu_bg": bar, "menu_fg": fg, "menu_border": line,
+    "menu_selected_bg": active, "menu_selected_fg": fg,
+    "prompt_bg": bg, "prompt_fg": sub, "prompt_border": line,
+    "toast_bg": hover, "toast_fg": fg,
+}
+ghostty = {"background": bg, "foreground": fg, "cursor-color": accent,
+           "selection-background": mix(bg, accent, .30), "selection-foreground": fg,
+           "palette": {str(i): k["color%d" % i] for i in range(16)}}
+with open(out + ".tmp", "w") as f:
+    json.dump({"theme": theme, "ghostty": ghostty}, f, indent=2)
+    f.write("\n")
+os.replace(out + ".tmp", out)
+CMUXEOF
+  [ "$cmux_now" = rice ] && cmux-theme set rice >/dev/null 2>&1
 fi
 
 # VS Code: follow the active desktop theme - the shim rewrites
@@ -340,7 +424,7 @@ systemctl --user try-restart xdg-desktop-portal-manual.service   xdg-desktop-por
 
 # libadwaita apps (gnome-calendar and every GNOME 47+ app) deliberately
 # block theme CSS - the only levers GNOME allows are the color-scheme
-# (already prefer-dark via gsettings) and the PRESET accent colors. Map
+# (set at the top) and the PRESET accent colors. Map
 # the active theme's accent hue to the closest preset so highlights,
 # selected-day and buttons follow the rice's hue as closely as GNOME
 # permits.

@@ -279,6 +279,11 @@ if [ ! -d "$FONTS/JetBrainsMonoNerd" ]; then
 else
   log "JetBrainsMono Nerd Font already present, skipping download."
 fi
+# The Soft bar themes are set in Red Hat Text. Optional: without it they fall
+# back to Inter / JetBrainsMono.
+fc-list 2>/dev/null | grep "Red Hat Text" >/dev/null \
+  || sudo dnf install -y redhat-text-fonts >/dev/null 2>&1 \
+  || warn "Red Hat Text font not available - the Soft bar themes use a fallback font."
 
 # ----------------------------------------------------------------------------
 # 4. Sway config
@@ -2205,7 +2210,7 @@ DERIVED_THEMES = {
 CUSTOM_THEMES = {
     "v2.1-4": "v2.1-2",
     "v2.1-2b": "v2.1-2",
-    # (+ the Tokyo neighborhood themes, registered from TOKYO_THEMES below)
+    # (+ the Japan and Soft themes, registered from TOKYO_THEMES / SOFT_THEMES below)
 }
 
 # A custom theme's own colors. A derived theme otherwise inherits its parent's
@@ -3939,6 +3944,388 @@ for _tn, _t in TOKYO_THEMES.items():
         "window#waybar #disk.critical {\n  color: %s;\n}\n" % (_dk_fg, _t["css"]["WARN"]))
 
 
+# ------------------------------------------------------------------- soft --
+# Soft themes (category Soft, their own picker submenu): soft UI /
+# neumorphism. Everything is one material, so depth comes from paired shadows
+# alone (a highlight up-left, a shade down-right): raised cards hold the
+# readouts, pressed-in wells hold the desktops and the clock. Slate for
+# ordinary fills, and a single orange kept for what is on or needs attention.
+# Like the Japan themes: own layout and stylesheet, module definitions from v7.2.
+SOFT_PARENT = "v7.2"
+
+SOFT_THEMES = {
+    "soft-light": {
+        "palette": {
+            "base": "#ebebf0", "mantle": "#dddee3",
+            "surface0": "#d3d5dc", "surface1": "#c4c7d2", "surface2": "#a8abb6",
+            "text": "#232328", "subtext": "#5f6068", "accent": "#cf4410",
+            "red": "#b8292f", "green": "#35704a", "yellow": "#8a6000",
+            "blue": "#3a5f9e", "cyan": "#25707f", "teal": "#2a7468",
+            "orange": "#cf4410", "pink": "#a03f72", "lavender": "#665aa3",
+            # prompt segments carry the terminal's dark text: keep them pale
+            "star_cyan": "#c9d3dc", "star_pink": "#f0c6b7", "star_blue": "#b7bac5",
+        },
+        "css": {
+            "PANEL": "linear-gradient(180deg, #e1e2e7, #d8d9df)",
+            "PANEL_EDGE": "#eeeef3",
+            "CARD": "#ebebf0", "HI": "#fafafd", "LO": "#b2b5c0",
+            "WELL": "#dcdde3", "WELL_LO": "#b0b3be", "WELL_HI": "#f8f8fb",
+            "FILL_A": "#a9adba", "FILL_B": "#8f93a1",
+            "HOT_A": "#ff9a3d", "HOT_B": "#f05a22", "GLOW": "alpha(#f05a22, 0.45)",
+            "MUTED": "#84858e",
+        },
+    },
+    "soft-dark": {
+        "palette": {
+            "base": "#26272d", "mantle": "#1f2025",
+            "surface0": "#32333b", "surface1": "#3e4049", "surface2": "#5a5d6a",
+            "text": "#ececf1", "subtext": "#a3a5b0", "accent": "#ff7a3c",
+            "red": "#f0626a", "green": "#7fc296", "yellow": "#e8bb62",
+            "blue": "#86a6e0", "cyan": "#7cc0cf", "teal": "#7cc4b4",
+            "orange": "#ff7a3c", "pink": "#e08bb4", "lavender": "#aba2e0",
+            "star_cyan": "#4a5262", "star_pink": "#8a4526", "star_blue": "#4a4c58",
+        },
+        "css": {
+            "PANEL": "linear-gradient(180deg, #292a31, #222329)",
+            "PANEL_EDGE": "#383a43",
+            "CARD": "#31323b", "HI": "#454753", "LO": "#121317",
+            "WELL": "#202127", "WELL_LO": "#101115", "WELL_HI": "#383a44",
+            "FILL_A": "#8a8e9c", "FILL_B": "#6b6f7d",
+            "HOT_A": "#ff9a3d", "HOT_B": "#f05a22", "GLOW": "alpha(#ff6a2a, 0.5)",
+            "MUTED": "#7f8290",
+        },
+    },
+}
+
+# Fill tracks: cpu#bar, memory#bar and disk#bar are text-less twins of the
+# modules, drawn entirely by CSS. waybar puts one "states" class on a module
+# (the highest threshold reached), so ten of them give a track in 10 % steps.
+SOFT_STEPS = {"f%d" % n: n for n in range(10, 101, 10)}
+
+SOFT_CSS = """@import "../omarchy/current/theme/waybar.css";
+
+window#waybar {
+  background: transparent;
+  color: @@TEXT@@;
+  /* Red Hat Text for the words; the icons come from the Nerd Font. Both have
+     fallbacks, so the bar also works where Red Hat Text isn't packaged. */
+  font-family: "Red Hat Text", "Inter", "JetBrainsMono Nerd Font Propo",
+               "JetBrainsMono Nerd Font", sans-serif;
+  font-feature-settings: "tnum";
+  font-size: 13px;
+  font-weight: 500;
+}
+#waybar > box {
+  background: @@PANEL@@;
+  border: 1px solid @@PANEL_EDGE@@;
+  border-radius: 18px;
+}
+/* Its own window, so it inherits nothing from the bar: same font, size and
+   weight again, and no text-shadow (the GTK theme's own tooltip rule can carry
+   one, which reads as bold under dark text). The colour is an image on purpose:
+   with an opaque background-color GTK declares the whole rectangle opaque and
+   the compositor paints the rounded-off corners black. */
+tooltip {
+  background-color: transparent;
+  background-image: linear-gradient(@@CARD@@, @@CARD@@);
+  border: 1px solid @@PANEL_EDGE@@;
+  border-radius: 14px;
+  text-shadow: none;
+}
+tooltip label {
+  font-family: "Red Hat Text", "Inter", "JetBrainsMono Nerd Font Propo",
+               "JetBrainsMono Nerd Font", sans-serif;
+  font-feature-settings: "tnum";
+  font-size: 13px;
+  font-weight: 500;
+  color: @@TEXT@@;
+  text-shadow: none;
+}
+
+/* raised: cards and round buttons */
+#custom-launcher,
+#mpris,
+#sf-info,
+#sf-load,
+#sf-link,
+#sf-keys,
+#sf-tray {
+  background: @@CARD@@;
+  border-radius: 14px;
+  margin: 5px 5px;
+  padding: 0 6px;
+  box-shadow: -2px -2px 4px @@HI@@, 2px 2px 5px @@LO@@;
+}
+/* pressed in: the desktop switcher and the clock */
+#workspaces,
+#clock {
+  background: @@WELL@@;
+  border-radius: 14px;
+  margin: 5px 6px;
+  box-shadow: inset 2px 2px 4px @@WELL_LO@@, inset -2px -2px 3px @@WELL_HI@@;
+}
+
+#custom-launcher {
+  color: @@HOT_B@@;
+  font-size: 15px;
+  padding: 0 8px;
+  margin-left: 8px;
+  text-shadow: 0 0 5px @@GLOW@@;
+}
+#sf-tray {
+  margin-right: 8px;
+}
+#mpris {
+  padding: 0 12px;
+}
+#clock {
+  padding: 0 14px;
+}
+
+#workspaces {
+  padding: 0 3px;
+}
+#workspaces button {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 9px;
+  margin: 3px 0;
+  border-radius: 11px;
+}
+#workspaces button label {
+  color: @@SUB@@;
+}
+#workspaces button.empty label {
+  color: @@MUTED@@;
+}
+#workspaces button:hover label {
+  color: @@TEXT@@;
+}
+#workspaces button.active,
+#workspaces button.focused,
+#workspaces button.visible {
+  background: @@CARD@@;
+  box-shadow: 1px 1px 3px @@LO@@;
+}
+#workspaces button.active label,
+#workspaces button.focused label,
+#workspaces button.visible label {
+  color: @@ACC@@;
+  font-weight: bold;
+}
+#workspaces button.urgent label {
+  color: @@CARD@@;
+}
+
+#custom-weather,
+#custom-hayabune,
+#custom-claude-context,
+#cpu,
+#memory,
+#disk,
+#pulseaudio,
+#network,
+#battery,
+#bluetooth,
+#custom-power-profile,
+#custom-notification-silencing-indicator,
+#custom-update {
+  background: transparent;
+  padding: 0 6px;
+}
+#bluetooth,
+#custom-power-profile,
+#custom-notification-silencing-indicator,
+#custom-caffeine,
+#custom-tray-arrow {
+  color: @@SUB@@;
+}
+#custom-tray-arrow {
+  font-size: 15px;
+  padding: 0 4px;
+}
+#tray {
+  padding: 0 4px;
+}
+#bluetooth.connected,
+#custom-power-profile.performance,
+#custom-claude-context.critical,
+#custom-claude-context.halfday,
+#battery.warning:not(.charging),
+#battery.critical:not(.charging) {
+  color: @@ACC@@;
+}
+
+/* fill tracks */
+#cpu.bar,
+#memory.bar,
+#disk.bar {
+  font-size: 1px;
+  min-width: 34px;
+  min-height: 0;
+  padding: 0;
+  margin: 9px 6px 9px 0;
+  border-radius: 4px;
+  background-color: @@WELL@@;
+  background-image: linear-gradient(180deg, @@FILL_A@@, @@FILL_B@@);
+  background-repeat: no-repeat;
+  background-size: 5% 100%;
+  box-shadow: inset 1px 1px 2px @@WELL_LO@@, inset -1px -1px 1px @@WELL_HI@@;
+}
+@@STEPS@@
+"""
+
+# Appended after the universal block, whose window#waybar rules outrank the
+# stylesheet above. Caffeine on = the lit orange switch of the design.
+SOFT_CSS_TAIL = """/* --- Soft theme: caffeine as a switch, warnings in the one accent --- */
+window#waybar #custom-caffeine {
+  padding: 0 7px;
+  margin: 3px 2px;
+  border-radius: 11px;
+}
+window#waybar #custom-caffeine.activated {
+  color: #ffffff;
+  background: linear-gradient(180deg, @@HOT_A@@, @@HOT_B@@);
+  box-shadow: 0 0 5px @@GLOW@@;
+}
+window#waybar #disk.warning,
+window#waybar #disk.critical,
+window#waybar #custom-hayabune.soon,
+window#waybar #custom-hayabune.now {
+  color: @@ACC@@;
+}
+"""
+
+
+def _soft_vals(name):
+    t = SOFT_THEMES[name]
+    pal = t["palette"]
+    steps = []
+    for cls, n in SOFT_STEPS.items():
+        sel = ",\n".join("#%s.bar.%s" % (m, cls) for m in ("cpu", "memory", "disk"))
+        rule = "  background-size: %d%% 100%%;\n" % n
+        if n >= 80:
+            rule += ("  background-image: linear-gradient(180deg, %s, %s);\n"
+                     "  box-shadow: 0 0 4px %s;\n"
+                     % (t["css"]["HOT_A"], t["css"]["HOT_B"], t["css"]["GLOW"]))
+        steps.append("%s {\n%s}" % (sel, rule))
+    return dict(t["css"], TEXT=pal["text"], SUB=pal["subtext"], ACC=pal["accent"],
+                STEPS="\n".join(steps))
+
+
+def soft_css(name):
+    return _tokyo_fill(SOFT_CSS, _soft_vals(name))
+
+
+def soft_config(cfg, name):
+    """Lay out one Soft bar. Module definitions not listed here (exec paths,
+    click actions) stay the parent's."""
+    pal = SOFT_THEMES[name]["palette"]
+
+    def k(label):
+        return "<span color='%s'>%s</span>" % (pal["subtext"], label)
+
+    cfg["custom/launcher"] = {
+        "format": "\u25cf",
+        "tooltip-format": "Desktop themes",
+        "on-click": "~/.local/bin/waybar-theme.sh",
+    }
+    clk = cfg.setdefault("clock", {})
+    clk["format"] = "{:%a %d %b   <b>%H:%M</b>}"
+    clk["format-alt"] = "{:%A %d %B %Y   <b>%H:%M:%S</b>}"
+    clk["interval"] = 1
+    # the calendar's columns only line up in a monospace font
+    clk["tooltip-format"] = "<span font_family='JetBrainsMono Nerd Font'>{calendar}</span>"
+    clk.setdefault("calendar", {})["format"] = {
+        "months": "<span color='%s'><b>{}</b></span>" % pal["text"],
+        "weekdays": "<span color='%s'>{}</span>" % pal["subtext"],
+        "today": "<span color='%s'><b><u>{}</u></b></span>" % pal["accent"],
+    }
+    cfg.setdefault("cpu", {})["format"] = k("CPU") + " {usage}%"
+    cfg.setdefault("memory", {})["format"] = k("Mem") + " {percentage}%"
+    cfg["disk"] = {
+        "interval": 30,
+        "path": "/",
+        "format": k("Disk") + " {percentage_used}%",
+        "tooltip-format": "{path}: {used} of {total} used ({percentage_used}%), {free} free",
+        "states": {"warning": 80},
+    }
+    for m in ("cpu", "memory", "disk"):
+        # a blank, not "": waybar hides a module whose text is empty
+        cfg[m + "#bar"] = dict(cfg[m], format=" ", states=dict(SOFT_STEPS))
+    pa = cfg.setdefault("pulseaudio", {})
+    pa["format"] = pa["format-bluetooth"] = k("Vol") + " {volume}%"
+    pa["format-muted"] = k("Vol") + " off"
+    net = cfg.setdefault("network", {})
+    for key in ("format", "format-wifi"):
+        net[key] = k("{icon}") + "  {essid}"
+    net["format-ethernet"] = k("\U000f0200") + "  Wired"
+    net["format-disconnected"] = k("\U000f092d") + "  Offline"
+    net.pop("max-length", None)     # see tokyo_config: it collapses to "…"
+    bat = cfg.setdefault("battery", {})
+    for key in ("format", "format-discharging", "format-charging", "format-plugged"):
+        bat[key] = k("{icon}") + "  {capacity}%"
+    bat["format-full"] = k("{icon}") + "  Full"
+    mp = cfg.setdefault("mpris", {})
+    mp.pop("max-length", None)
+    mp.pop("dynamic-len", None)
+    mp["format"] = mp["format-paused"] = mp["format-stopped"] = "{status_icon} {dynamic}"
+    mp["status-icons"] = {"playing": "\U000f040a", "paused": "\U000f03e4", "stopped": "\U000f04db"}
+    mp["dynamic-order"] = mp["dynamic-importance-order"] = ["position", "length"]
+    cfg["custom/claude-context"] = {
+        "exec": "~/.local/bin/claude-context.sh --percent",
+        "return-type": "json",
+        "interval": 10,
+        "format": k("Claude") + " {}",
+        "tooltip": True,
+    }
+    hb = cfg.setdefault("custom/hayabune", {})
+    hb["exec"] = "~/.local/bin/hayabune-waybar --plain 2>/dev/null"
+    hb["format"] = k("\uf0e0") + " {}"
+    ws = "niri/workspaces" if "niri/workspaces" in cfg else "sway/workspaces"
+    cfg.setdefault(ws, {}).update({
+        "persistent-workspaces": {"*": 5}, "format": "{icon}",
+        "format-icons": {str(n): str(n) for n in range(1, 11)}})
+    cfg["custom/tray-arrow"] = {"format": "\U000f0141", "tooltip": False}
+    groups = {
+        "sf-info": ["custom/weather", "custom/hayabune", "custom/claude-context"],
+        "sf-load": ["cpu", "cpu#bar", "memory", "memory#bar", "disk", "disk#bar"],
+        "sf-link": ["pulseaudio", "network", "battery", "bluetooth"],
+        "sf-keys": ["custom/power-profile", "custom/notification-silencing-indicator",
+                    "custom/caffeine", "custom/update"],
+        "sf-tray": ["custom/tray-arrow", "tray"],
+    }
+    for g, mods in groups.items():
+        cfg["group/" + g] = {"orientation": "horizontal", "modules": mods}
+    cfg["group/sf-tray"]["drawer"] = {"transition-duration": 300,
+                                      "transition-left-to-right": False}
+    # No modules-center: it would cap the right-hand row at half the width
+    cfg["modules-left"] = ["custom/launcher", ws, "clock", "mpris"]
+    cfg.pop("modules-center", None)
+    cfg["modules-right"] = ["group/" + g for g in groups]
+    # a panel floating on the wallpaper
+    cfg["height"] = 38
+    cfg["margin-top"] = 4
+    cfg["margin-left"] = cfg["margin-right"] = 8
+
+
+for _sn, _s in SOFT_THEMES.items():
+    CUSTOM_THEMES[_sn] = SOFT_PARENT
+    CUSTOM_PALETTES[_sn] = _s["palette"]
+    THEME_CSS_PATCHES[_sn] = _tokyo_fill(SOFT_CSS_TAIL, _soft_vals(_sn))
+
+
+def theme_category(name):
+    """The picker submenu of a CUSTOM_THEMES entry."""
+    if name in TOKYO_THEMES:
+        return "Japan"
+    return "Soft" if name in SOFT_THEMES else "Custom"
+
+
+
 def process_theme(src_dir, name, category="HANCORE"):
     cfg_path = src_dir / "config.jsonc"
     raw = recolor(cfg_path.read_bytes().decode("utf-8", errors="replace"), name)
@@ -3946,10 +4333,14 @@ def process_theme(src_dir, name, category="HANCORE"):
     cfg, _dropped = adapt_config(cfg, name)
     if name in TOKYO_THEMES:
         tokyo_config(cfg, name)
+    elif name in SOFT_THEMES:
+        soft_config(cfg, name)
 
     css_text = recolor((src_dir / "style.css").read_text(errors="replace"), name)
     if name in TOKYO_THEMES:
         css_text = tokyo_css(name)   # its own stylesheet, not the parent's
+    elif name in SOFT_THEMES:
+        css_text = soft_css(name)
     css_text = strip_gtk4_at_rules(css_text)
 
     # Fix a malformed comment in HANCORE's v2.9e style.css: a "/* remove comment
@@ -3994,7 +4385,9 @@ def process_theme(src_dir, name, category="HANCORE"):
     radius, font = extract_design(css_text)
     palette["radius"] = radius
     palette["elem_radius"] = max(0, radius - 4)
-    palette["font"] = font
+    # Soft: menus and notifications line up in columns, so they keep the
+    # monospace font; only the bar is set in Red Hat Text.
+    palette["font"] = "JetBrainsMono Nerd Font Propo" if name in SOFT_THEMES else font
 
     tdir = CONF / "waybar" / "themes" / name
     tdir.mkdir(parents=True, exist_ok=True)
@@ -4121,8 +4514,7 @@ def main():
     # rice-synthesized themes (built from an upstream theme's source)
     src_by_name = {d.name.lower(): d for d in src_conf.iterdir() if d.is_dir()}
     derived = [(n, p, "HANCORE") for n, p in DERIVED_THEMES.items()]
-    derived += [(n, p, "Japan" if n in TOKYO_THEMES else "Custom")
-                for n, p in CUSTOM_THEMES.items()]
+    derived += [(n, p, theme_category(n)) for n, p in CUSTOM_THEMES.items()]
     for name, parent, category in derived:
         d = src_by_name.get(parent)
         if d is None or not (d / "config.jsonc").is_file():
@@ -7362,10 +7754,11 @@ ROW_WIDTH = 1220   # window 1280 minus row padding
 ROOT = "Desktop Themes"
 # Always listed, in this order (even while empty); any other category
 # name found in a marker file is listed after them.
-CATEGORIES = ("HANCORE", "Japan", "Custom")
+CATEGORIES = ("HANCORE", "Japan", "Soft", "Custom")
 CATEGORY_INFO = {
     "HANCORE": "The original HANCORE-linux waybar theme collection",
     "Japan": "Bars inspired by places in Japan, Tokyo to Okinawa",
+    "Soft": "Soft, tactile bars with raised cards and one orange accent, light and dark",
     "Custom": "Your own themes",
 }
 EMPTY_CUSTOM = ("No custom themes yet.\n\nA theme is listed here when its folder "
@@ -10942,14 +11335,14 @@ fi
 if [ -z "$CHOSEN" ]; then
   # Two steps, like the preview picker: "Desktop Themes \ <category>", then a
   # theme in it. A theme's category is the first line of themes/<name>/category
-  # (written by the installer); no file means HANCORE. Japan and Custom are always offered.
+  # (written by the installer); no file means HANCORE. Japan, Soft and Custom are always offered.
   declare -A CAT_OF=()
-  CATS=(HANCORE Japan Custom)
+  CATS=(HANCORE Japan Soft Custom)
   for n in "${NAMES[@]}"; do
     c="HANCORE"
     if [ -f "$WAYBAR_THEMES_DIR/$n/category" ]; then
       read -r c < "$WAYBAR_THEMES_DIR/$n/category" || true
-      case "${c,,}" in hancore|"") c="HANCORE" ;; japan) c="Japan" ;; custom) c="Custom" ;; esac
+      case "${c,,}" in hancore|"") c="HANCORE" ;; japan) c="Japan" ;; soft) c="Soft" ;; custom) c="Custom" ;; esac
     fi
     CAT_OF[$n]="$c"
     [[ " ${CATS[*]} " == *" $c "* ]] || CATS+=("$c")
@@ -11164,6 +11557,51 @@ set_toml_key() {
 fg="$(hex "$(kc foreground)" '#cdd6f4')"
 accent="$(hex "$(awk '/^client.focused /{ print $2; exit }' "$BORDERS_CURRENT" 2>/dev/null)" "$(hex "$(kc color5)" "$fg")")"
 
+# Light or dark, from the theme's background. Everything that only knows those
+# two (libadwaita, browsers, Electron apps) follows this one setting.
+theme_bg="$(hex "$(kc background)" '#1e1e2e')"
+if [ $(( (16#${theme_bg:1:2} * 299 + 16#${theme_bg:3:2} * 587 + 16#${theme_bg:5:2} * 114) / 1000 )) -gt 140 ]; then
+  theme_mode=light
+else
+  theme_mode=dark
+fi
+gsettings set org.gnome.desktop.interface color-scheme "prefer-$theme_mode" 2>/dev/null || true
+for f in "$HOME/.config/gtk-3.0/settings.ini" "$HOME/.config/gtk-4.0/settings.ini"; do
+  [ -f "$f" ] && sed -i "s/^gtk-application-prefer-dark-theme=.*/gtk-application-prefer-dark-theme=$([ "$theme_mode" = dark ] && echo 1 || echo 0)/" "$f"
+done
+# Icons: a "-Dark" icon set draws pale symbols, invisible on a light theme. Use
+# its light sibling meanwhile, and put the user's own pick back on the next dark
+# theme (unless they chose another set in between).
+icon_state="$HOME/.config/rice/icon-theme-dark"
+icon_now="$(gsettings get org.gnome.desktop.interface icon-theme 2>/dev/null | tr -d "'")"
+icon_new=""
+icon_light_of() {
+  local stem="${1%-[Dd]ark}" c d
+  for c in "$stem-Light" "$stem-light" "$stem"; do
+    for d in "$HOME/.local/share/icons" "$HOME/.icons" /usr/share/icons; do
+      # a cursor-only folder of that name doesn't count
+      [ -f "$d/$c/index.theme" ] && grep -q '^Directories=' "$d/$c/index.theme" \
+        && { printf '%s' "$c"; return; }
+    done
+  done
+}
+if [ "$theme_mode" = light ]; then
+  if [[ "$icon_now" == *-[Dd]ark ]]; then
+    icon_new="$(icon_light_of "$icon_now")"
+    [ -n "$icon_new" ] && { mkdir -p "${icon_state%/*}"; printf '%s\n' "$icon_now" > "$icon_state"; }
+  fi
+elif [ -f "$icon_state" ]; then
+  icon_was="$(cat "$icon_state")"
+  [ "$icon_now" = "$(icon_light_of "$icon_was")" ] && icon_new="$icon_was"
+  rm -f "$icon_state"
+fi
+if [ -n "$icon_new" ]; then
+  gsettings set org.gnome.desktop.interface icon-theme "$icon_new" 2>/dev/null || true
+  for f in "$HOME/.config/gtk-3.0/settings.ini" "$HOME/.config/gtk-4.0/settings.ini"; do
+    [ -f "$f" ] && sed -i "s/^gtk-icon-theme-name=.*/gtk-icon-theme-name=$icon_new/" "$f"
+  done
+fi
+
 if command -v cliamp >/dev/null 2>&1; then
   mkdir -p "$HOME/.config/cliamp/themes"
   cat > "$HOME/.config/cliamp/themes/rice.toml" <<TOML
@@ -11243,7 +11681,7 @@ if command -v hayabune >/dev/null 2>&1 || [ -d "$HOME/.config/hayabune" ]; then
   cat > "$HOME/.config/hayabune/themes/rice.toml.tmp" <<TOML
 # Written by ~/.local/bin/app-theme-sync.sh from the active desktop theme
 base = "$hb_bg"
-mantle = "$(hb_mix "$hb_bg" '#000000' 25)"
+mantle = "$(hb_mix "$hb_bg" '#000000' "$([ "$theme_mode" = light ] && echo 6 || echo 25)")"
 surface = "$(hb_mix "$hb_bg" "$hb_c0" 50)"
 overlay = "$hb_c8"
 text = "$fg"
@@ -11276,7 +11714,9 @@ if command -v ttt >/dev/null 2>&1; then
   # default background inherits kitty's background_opacity and shows the
   # wallpaper through the editor - the Strata problem - so deepen it ~18% to
   # render opaque while still reading as the theme's dark base.
-  ttt_darken() { printf '#%02x%02x%02x' $(( 16#${1:1:2}*82/100 )) $(( 16#${1:3:2}*82/100 )) $(( 16#${1:5:2}*82/100 )); }
+  # (only ~4% on a light theme, where 18% would turn the editor mid-grey)
+  ttt_pct=82; [ "$theme_mode" = light ] && ttt_pct=96
+  ttt_darken() { printf '#%02x%02x%02x' $(( 16#${1:1:2}*ttt_pct/100 )) $(( 16#${1:3:2}*ttt_pct/100 )) $(( 16#${1:5:2}*ttt_pct/100 )); }
   {
     printf 'background = "%s"\n' "$(ttt_darken "$(hex "$(kc background)" '#1e1e2e')")"
     printf 'foreground = "%s"\n' "$fg"
@@ -11385,14 +11825,51 @@ PY
 fi
 
 if command -v vibe >/dev/null 2>&1 || [ -d "$HOME/.vibe" ]; then
-  bg="$(hex "$(kc background)" '#1e1e2e')"
-  r=$((16#${bg:1:2})); g=$((16#${bg:3:2})); b=$((16#${bg:5:2}))
-  if [ $(( (r * 299 + g * 587 + b * 114) / 1000 )) -gt 140 ]; then
-    vibe_theme=ansi-light
-  else
-    vibe_theme=ansi-dark
-  fi
-  set_toml_key "$HOME/.vibe/config.toml" theme "$vibe_theme"
+  set_toml_key "$HOME/.vibe/config.toml" theme "ansi-$theme_mode"
+fi
+
+# cmux (terminal multiplexer, themed by its own cmux-theme tool): keep a "rice"
+# theme in the desktop's colors. It is applied only while it is the active cmux
+# theme, so picking any other one there turns the syncing off; `cmux-theme set
+# rice` turns it back on.
+if command -v cmux-theme >/dev/null 2>&1 && [ -d "$HOME/.config/cmux" ]; then
+  # ask before rewriting the file: cmux-theme finds the name by content
+  cmux_now="$(cmux-theme current 2>/dev/null)"
+  mkdir -p "$HOME/.config/cmux/themes"
+  python3 - "$KITTY_CURRENT" "$accent" "$theme_mode" "$HOME/.config/cmux/themes/rice.json" <<'CMUXEOF' || true
+import json, os, re, sys
+kitty, accent, mode, out = sys.argv[1:5]
+k = dict(re.findall(r"^(\w+)\s+(#[0-9a-fA-F]{6})\s*$", open(kitty, encoding="utf-8").read(), re.M))
+bg, fg = k["background"], k["foreground"]
+def mix(a, b, t):
+    return "#" + "".join("%02x" % round(int(a[i:i+2], 16) * (1 - t) + int(b[i:i+2], 16) * t)
+                         for i in (1, 3, 5))
+bar, hover, active = mix(bg, fg, .05), mix(bg, fg, .10), mix(bg, fg, .16)
+line, dim, sub = mix(bg, fg, .30), mix(bg, fg, .50), mix(bg, fg, .72)
+theme = {
+    "chrome": mode, "border_style": "rounded",
+    "border_active": accent, "border_inactive": line,
+    "notification_info": k["color4"], "notification_warning": k["color3"],
+    "notification_error": k["color1"],
+    "sidebar_rail": accent, "sidebar_active_bg": hover, "sidebar_selected_bg": hover,
+    "sidebar_fg": sub, "sidebar_selected_fg": fg, "sidebar_dim_fg": dim, "sidebar_border": line,
+    "tab_rail": accent, "tab_bg": hover, "tab_active_bg": active, "tab_bar_bg": bar,
+    "status_bg": bar, "status_fg": sub, "status_active_bg": hover, "status_active_fg": fg,
+    "status_dim_fg": dim, "selection_background": mix(bg, accent, .30), "dim_inactive": True,
+    "menu_bg": bar, "menu_fg": fg, "menu_border": line,
+    "menu_selected_bg": active, "menu_selected_fg": fg,
+    "prompt_bg": bg, "prompt_fg": sub, "prompt_border": line,
+    "toast_bg": hover, "toast_fg": fg,
+}
+ghostty = {"background": bg, "foreground": fg, "cursor-color": accent,
+           "selection-background": mix(bg, accent, .30), "selection-foreground": fg,
+           "palette": {str(i): k["color%d" % i] for i in range(16)}}
+with open(out + ".tmp", "w") as f:
+    json.dump({"theme": theme, "ghostty": ghostty}, f, indent=2)
+    f.write("\n")
+os.replace(out + ".tmp", out)
+CMUXEOF
+  [ "$cmux_now" = rice ] && cmux-theme set rice >/dev/null 2>&1
 fi
 
 # VS Code: follow the active desktop theme - the shim rewrites
@@ -11466,7 +11943,7 @@ systemctl --user try-restart xdg-desktop-portal-manual.service   xdg-desktop-por
 
 # libadwaita apps (gnome-calendar and every GNOME 47+ app) deliberately
 # block theme CSS - the only levers GNOME allows are the color-scheme
-# (already prefer-dark via gsettings) and the PRESET accent colors. Map
+# (set at the top) and the PRESET accent colors. Map
 # the active theme's accent hue to the closest preset so highlights,
 # selected-day and buttons follow the rice's hue as closely as GNOME
 # permits.
