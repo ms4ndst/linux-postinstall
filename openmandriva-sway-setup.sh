@@ -4611,8 +4611,9 @@ def soft_config(cfg, name):
     groups = {
         "sf-info": ["custom/weather", "custom/hayabune", "custom/claude-context"],
         "sf-load": ["cpu", "cpu#bar", "memory", "memory#bar", "disk", "disk#bar"],
-        "sf-link": ["pulseaudio", "network", "battery", "bluetooth"],
-        "sf-keys": ["custom/power-profile", "custom/notification-silencing-indicator",
+        "sf-link": ["pulseaudio", "network", "battery"],
+        "sf-keys": ["bluetooth", "custom/power-profile",
+                    "custom/notification-silencing-indicator",
                     "custom/caffeine", "custom/update"],
         "sf-tray": ["custom/tray-arrow", "tray"],
     }
