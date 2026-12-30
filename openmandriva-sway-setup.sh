@@ -4315,6 +4315,52 @@ SOFT_THEMES = {
             "MUTED": "#7f8290",
         },
     },
+    # The Japanese pair: the same bar labelled like the Japan themes (see
+    # TOKYO_THEMES), in nippon-iro. 和紙 washi paper, 墨 ink text, 藍鼠
+    # indigo-grey fills and 朱 vermilion for the accent and the rising-sun dot.
+    "soft-light-japan": {
+        "japanese": True,
+        "palette": {
+            "base": "#f3ede1", "mantle": "#e8e0d1",
+            "surface0": "#ddd3c1", "surface1": "#cdc2ae", "surface2": "#b3a792",
+            "text": "#2b2622", "subtext": "#695f54", "accent": "#b8321a",
+            "red": "#a8202c", "green": "#4a6b32", "yellow": "#855c00",
+            "blue": "#2f5585", "cyan": "#2b6a75", "teal": "#2f6f5e",
+            "orange": "#b04a12", "pink": "#9c3f63", "lavender": "#6a5590",
+            "star_cyan": "#c9d4d3", "star_pink": "#eec3b2", "star_blue": "#c3c5cc",
+        },
+        "css": {
+            "PANEL": "linear-gradient(180deg, #ebe3d5, #e2d9c8)",
+            "PANEL_EDGE": "#f6f0e5",
+            "CARD": "#f3ede1", "HI": "#fffaf0", "LO": "#c0b49d",
+            "WELL": "#e6decf", "WELL_LO": "#bdb19b", "WELL_HI": "#fdf7ec",
+            "FILL_A": "#8fa2aa", "FILL_B": "#6c848d",
+            "HOT_A": "#ee6a4a", "HOT_B": "#cf3a1e", "GLOW": "alpha(#cf3a1e, 0.45)",
+            "MUTED": "#94897b",
+        },
+    },
+    # 墨 sumi: the same at night, on ink black.
+    "soft-dark-japan": {
+        "japanese": True,
+        "palette": {
+            "base": "#242120", "mantle": "#1c1918",
+            "surface0": "#302c2a", "surface1": "#3e3936", "surface2": "#5d5650",
+            "text": "#f1eadd", "subtext": "#b0a598", "accent": "#f26b4a",
+            "red": "#ee6470", "green": "#9dbb7c", "yellow": "#e6b85c",
+            "blue": "#8aaad4", "cyan": "#86bcc4", "teal": "#86bfa8",
+            "orange": "#ee8a50", "pink": "#e295ae", "lavender": "#b3a3d8",
+            "star_cyan": "#46565a", "star_pink": "#83402e", "star_blue": "#454b5a",
+        },
+        "css": {
+            "PANEL": "linear-gradient(180deg, #292523, #211e1c)",
+            "PANEL_EDGE": "#3b3633",
+            "CARD": "#322e2b", "HI": "#48423e", "LO": "#110f0e",
+            "WELL": "#1e1b1a", "WELL_LO": "#0e0c0b", "WELL_HI": "#3a3532",
+            "FILL_A": "#8c9da5", "FILL_B": "#6c7f88",
+            "HOT_A": "#f5835f", "HOT_B": "#dc4526", "GLOW": "alpha(#e84a28, 0.5)",
+            "MUTED": "#8a8075",
+        },
+    },
 }
 
 # Fill tracks: cpu#bar, memory#bar and disk#bar are text-less twins of the
@@ -4330,7 +4376,7 @@ window#waybar {
   /* Red Hat Text for the words; the icons come from the Nerd Font. Both have
      fallbacks, so the bar also works where Red Hat Text isn't packaged. */
   font-family: "Red Hat Text", "Inter", "JetBrainsMono Nerd Font Propo",
-               "JetBrainsMono Nerd Font", sans-serif;
+               "JetBrainsMono Nerd Font", "Noto Sans CJK JP", sans-serif;
   font-feature-settings: "tnum";
   font-size: 13px;
   font-weight: 500;
@@ -4354,7 +4400,7 @@ tooltip {
 }
 tooltip label {
   font-family: "Red Hat Text", "Inter", "JetBrainsMono Nerd Font Propo",
-               "JetBrainsMono Nerd Font", sans-serif;
+               "JetBrainsMono Nerd Font", "Noto Sans CJK JP", sans-serif;
   font-feature-settings: "tnum";
   font-size: 13px;
   font-weight: 500;
@@ -4609,6 +4655,26 @@ def soft_config(cfg, name):
     cfg.setdefault(ws, {}).update({
         "persistent-workspaces": {"*": 5}, "format": "{icon}",
         "format-icons": {str(n): str(n) for n in range(1, 11)}})
+    if SOFT_THEMES[name].get("japanese"):
+        # the same labels as the Japan themes (tokyo_config explains them)
+        clk["format"] = "{:%m月%d日   <b>%H:%M</b>}"
+        clk["format-alt"] = "{:%Y年%m月%d日   <b>%H:%M:%S</b>}"
+        cfg["cpu"]["format"] = k("算") + " {usage}%"
+        cfg["memory"]["format"] = k("記") + " {percentage}%"
+        cfg["disk"]["format"] = k("庫") + " {percentage_used}%"
+        pa["format"] = pa["format-bluetooth"] = k("音") + " {volume}%"
+        pa["format-muted"] = k("音") + " 消音"
+        for key in ("format", "format-wifi"):
+            net[key] = k("網") + " {essid}"
+        net["format-ethernet"] = k("網") + " 有線"
+        net["format-disconnected"] = k("網") + " 切断"
+        for key in ("format", "format-discharging", "format-plugged"):
+            bat[key] = k("電") + " {capacity}%"
+        bat["format-charging"] = k("電") + " 充 {capacity}%"
+        bat["format-full"] = k("電") + " 満"
+        cfg["custom/claude-context"]["format"] = k("用") + " {}"
+        hb["format"] = k("便") + " {}"
+        cfg[ws]["format-icons"] = dict(JP_NUM)
     cfg["custom/tray-arrow"] = {"format": "\U000f0141", "tooltip": False}
     groups = {
         "sf-info": ["custom/weather", "custom/hayabune", "custom/claude-context"],

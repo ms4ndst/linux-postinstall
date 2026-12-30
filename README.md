@@ -1685,7 +1685,7 @@ The date you get by clicking the clock uses 年 (year), 月 (month) and 日 (day
 
 # ☁️ Soft bar themes
 
-Two desktop themes (niri and Sway) in a soft-UI (neumorphic) look, a light one and a dark one. Pick one in App Menu → Desktop Theme, under **Soft**.
+Four desktop themes (niri and Sway) in a soft-UI (neumorphic) look: a light and a dark one, and a Japanese version of each. Pick one in App Menu → Desktop Theme, under **Soft**.
 
 `soft-light`<br>
 <img src="waybar-previews/soft-light.png" alt="The soft-light bar" width="852">
@@ -1693,9 +1693,17 @@ Two desktop themes (niri and Sway) in a soft-UI (neumorphic) look, a light one a
 `soft-dark`<br>
 <img src="waybar-previews/soft-dark.png" alt="The soft-dark bar" width="852">
 
+`soft-light-japan`<br>
+<img src="waybar-previews/soft-light-japan.png" alt="The soft-light-japan bar" width="852">
+
+`soft-dark-japan`<br>
+<img src="waybar-previews/soft-dark-japan.png" alt="The soft-dark-japan bar" width="852">
+
 The bar is a rounded panel floating on the wallpaper. Raised cards hold the readouts; the desktop switcher and the clock are pressed in. CPU, memory and disk each have a small fill track, in steps of 10 %, that turns from slate to orange at 80 %. Orange is the only accent: the current desktop, a meeting about to start, and the caffeine switch while it's on. The orange dot at the far left opens the [App Menu](#-rice-app-menu-modaltspace).
 
 The look is inspired by a dashboard design in a video by **ux_surgery**. The bar layout, the code and the dark version are this repo's own.
+
+The Japanese pair has the same bar, labelled in Japanese like the [Japan bar themes](#-japan-bar-themes) (that section explains the characters), with 一二三 desktop numbers and the date as 月 (month) 日 (day). The colours are traditional ones: *washi* paper for the light bar, *sumi* ink for the dark one, indigo-grey fills, and vermilion in place of orange, which makes the dot a rising sun.
 
 The text is set in Red Hat Text, which the installers add where the distro packages it; otherwise the bar uses Inter or JetBrainsMono.
 
