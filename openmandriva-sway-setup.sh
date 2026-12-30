@@ -11880,6 +11880,12 @@ else
   notify-send "Desktop Theme" "No neovim theme for $BASE_NAME, keeping previous"
 fi
 
+# cmux follows the desktop theme when its auto-follow mode is on
+# (cmux-theme sync is a no-op unless the user ran `cmux-theme auto`).
+if command -v cmux-theme >/dev/null 2>&1; then
+  cmux-theme sync >/dev/null 2>&1 || true
+fi
+
 notify-send "Desktop Theme" "Switched to $CHOSEN"
 RICE_EOF
 chmod +x "$BIN/waybar-theme.sh"
@@ -12197,48 +12203,13 @@ if command -v vibe >/dev/null 2>&1 || [ -d "$HOME/.vibe" ]; then
   set_toml_key "$HOME/.vibe/config.toml" theme "ansi-$theme_mode"
 fi
 
-# cmux (terminal multiplexer, themed by its own cmux-theme tool): keep a "rice"
-# theme in the desktop's colors. It is applied only while it is the active cmux
-# theme, so picking any other one there turns the syncing off; `cmux-theme set
-# rice` turns it back on.
+# cmux (terminal multiplexer): follows the desktop theme when cmux's own
+# auto-follow mode is on - `cmux-theme auto` turns it on, any manual
+# `cmux-theme set` turns it off, and `cmux-theme sync` (a no-op unless
+# following is on) rebuilds and applies the "desktop" theme from the live
+# palette. The cmux-lin repo's cmux-theme owns the whole sync.
 if command -v cmux-theme >/dev/null 2>&1 && [ -d "$HOME/.config/cmux" ]; then
-  # ask before rewriting the file: cmux-theme finds the name by content
-  cmux_now="$(cmux-theme current 2>/dev/null)"
-  mkdir -p "$HOME/.config/cmux/themes"
-  python3 - "$KITTY_CURRENT" "$accent" "$theme_mode" "$HOME/.config/cmux/themes/rice.json" <<'CMUXEOF' || true
-import json, os, re, sys
-kitty, accent, mode, out = sys.argv[1:5]
-k = dict(re.findall(r"^(\w+)\s+(#[0-9a-fA-F]{6})\s*$", open(kitty, encoding="utf-8").read(), re.M))
-bg, fg = k["background"], k["foreground"]
-def mix(a, b, t):
-    return "#" + "".join("%02x" % round(int(a[i:i+2], 16) * (1 - t) + int(b[i:i+2], 16) * t)
-                         for i in (1, 3, 5))
-bar, hover, active = mix(bg, fg, .05), mix(bg, fg, .10), mix(bg, fg, .16)
-line, dim, sub = mix(bg, fg, .30), mix(bg, fg, .50), mix(bg, fg, .72)
-theme = {
-    "chrome": mode, "border_style": "rounded",
-    "border_active": accent, "border_inactive": line,
-    "notification_info": k["color4"], "notification_warning": k["color3"],
-    "notification_error": k["color1"],
-    "sidebar_rail": accent, "sidebar_active_bg": hover, "sidebar_selected_bg": hover,
-    "sidebar_fg": sub, "sidebar_selected_fg": fg, "sidebar_dim_fg": dim, "sidebar_border": line,
-    "tab_rail": accent, "tab_bg": hover, "tab_active_bg": active, "tab_bar_bg": bar,
-    "status_bg": bar, "status_fg": sub, "status_active_bg": hover, "status_active_fg": fg,
-    "status_dim_fg": dim, "selection_background": mix(bg, accent, .30), "dim_inactive": True,
-    "menu_bg": bar, "menu_fg": fg, "menu_border": line,
-    "menu_selected_bg": active, "menu_selected_fg": fg,
-    "prompt_bg": bg, "prompt_fg": sub, "prompt_border": line,
-    "toast_bg": hover, "toast_fg": fg,
-}
-ghostty = {"background": bg, "foreground": fg, "cursor-color": accent,
-           "selection-background": mix(bg, accent, .30), "selection-foreground": fg,
-           "palette": {str(i): k["color%d" % i] for i in range(16)}}
-with open(out + ".tmp", "w") as f:
-    json.dump({"theme": theme, "ghostty": ghostty}, f, indent=2)
-    f.write("\n")
-os.replace(out + ".tmp", out)
-CMUXEOF
-  [ "$cmux_now" = rice ] && cmux-theme set rice >/dev/null 2>&1
+  cmux-theme sync >/dev/null 2>&1 || true
 fi
 
 # VS Code: follow the active desktop theme - the shim rewrites

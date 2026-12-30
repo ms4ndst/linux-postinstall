@@ -246,4 +246,10 @@ else
   notify-send "Desktop Theme" "No neovim theme for $BASE_NAME, keeping previous"
 fi
 
+# cmux follows the desktop theme when its auto-follow mode is on
+# (cmux-theme sync is a no-op unless the user ran `cmux-theme auto`).
+if command -v cmux-theme >/dev/null 2>&1; then
+  cmux-theme sync >/dev/null 2>&1 || true
+fi
+
 notify-send "Desktop Theme" "Switched to $CHOSEN"
