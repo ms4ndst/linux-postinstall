@@ -323,7 +323,7 @@ binds {
     Mod+Return hotkey-overlay-title="Open a terminal: kitty" { spawn "kitty"; }
     Mod+Space hotkey-overlay-title="Run an application" { spawn-sh "~/.local/bin/fresh-env rofi -show drun -theme ~/.config/rofi/current.rasi"; }
     Mod+Shift+Space { spawn-sh "~/.local/bin/fresh-env rofi -show run -theme ~/.config/rofi/current.rasi"; }
-    Mod+E { spawn-sh "~/.local/bin/fresh-env ~/.local/bin/strata"; }
+    Mod+E { spawn-sh "~/.local/bin/fresh-env ~/.local/bin/strata-files"; }
     Mod+Shift+W { spawn-sh "~/.local/bin/fresh-env ~/.local/bin/wallpaper-picker.sh"; }
     Mod+P { spawn "system-config-printer"; }
     // NiriMod - GUI settings management for this config.

@@ -53,7 +53,7 @@ TOML
   pgrep -x cliamp >/dev/null && cliamp theme rice >/dev/null 2>&1
 fi
 
-if command -v strata >/dev/null 2>&1; then
+if [ -x "$HOME/.local/bin/strata-files" ]; then
   # Strata ignores desktop GTK themes by design (it pins GTK to its own
   # built-in theme and drops GTK_THEME), so it gets themed through its
   # own custom-theme TOML instead: nine semantic tokens written from

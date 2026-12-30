@@ -621,7 +621,7 @@ binds {
     Mod+Return hotkey-overlay-title="Open a terminal: kitty" { spawn "kitty"; }
     Mod+Space hotkey-overlay-title="Run an application" { spawn-sh "~/.local/bin/fresh-env rofi -show drun -theme ~/.config/rofi/current.rasi"; }
     Mod+Shift+Space { spawn-sh "~/.local/bin/fresh-env rofi -show run -theme ~/.config/rofi/current.rasi"; }
-    Mod+E { spawn-sh "~/.local/bin/fresh-env ~/.local/bin/strata"; }
+    Mod+E { spawn-sh "~/.local/bin/fresh-env ~/.local/bin/strata-files"; }
     Mod+Shift+W { spawn-sh "~/.local/bin/fresh-env ~/.local/bin/wallpaper-picker.sh"; }
     Mod+P { spawn "system-config-printer"; }
     // NiriMod - GUI settings management for this config.
@@ -971,7 +971,7 @@ TOML
   pgrep -x cliamp >/dev/null && cliamp theme rice >/dev/null 2>&1
 fi
 
-if command -v strata >/dev/null 2>&1; then
+if [ -x "$HOME/.local/bin/strata-files" ]; then
   # Strata ignores desktop GTK themes by design (it pins GTK to its own
   # built-in theme and drops GTK_THEME), so it gets themed through its
   # own custom-theme TOML instead: nine semantic tokens written from
@@ -12251,7 +12251,22 @@ fi
 # ----------------------------------------------------------------------------
 # 9f. Strata (GTK4 file manager, Mod+E) - github.com/lgse/strata
 # ----------------------------------------------------------------------------
-if command -v strata >/dev/null 2>&1; then
+# Installed as "strata-files", not upstream's "strata": Strata Terminal (an
+# unrelated program) also installs ~/.local/bin/strata and moves an existing
+# one aside to strata.before-strata, which silently broke Mod+E. A file manager
+# from an earlier run is copied to the new name; the check on the app id keeps
+# Strata Terminal's launcher from being mistaken for it.
+STRATA_BIN="$HOME/.local/bin/strata-files"
+if [ ! -x "$STRATA_BIN" ]; then
+  for __strata_old in "$HOME/.local/bin/strata" "$HOME/.local/bin/strata.before-strata" "$(command -v strata || true)"; do
+    if [ -f "$__strata_old" ] && [ "$(head -c 4 "$__strata_old" | tail -c 3)" = "ELF" ] \
+       && grep -qaF 'io.github.lgse.Strata' "$__strata_old"; then
+      install -Dm755 "$__strata_old" "$STRATA_BIN" && log "Existing Strata file manager copied to $STRATA_BIN."
+      break
+    fi
+  done
+fi
+if [ -x "$STRATA_BIN" ]; then
   log "Strata already installed, skipping."
 else
   log "Installing Strata (GTK4 file manager)..."
@@ -12282,28 +12297,32 @@ else
       __strata_src="$__strata_dir/strata-${__strata_ver}-${__strata_target}"
       mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications" \
         "$HOME/.local/share/icons/hicolor/scalable/apps"
-      install -Dm755 "$__strata_src/strata" "$HOME/.local/bin/strata"
-      sed "s|^Exec=.*|Exec=$HOME/.local/bin/strata %U|" \
+      install -Dm755 "$__strata_src/strata" "$STRATA_BIN"
+      sed "s|^Exec=.*|Exec=$STRATA_BIN %U|" \
         "$__strata_src/io.github.lgse.Strata.desktop" \
         > "$HOME/.local/share/applications/io.github.lgse.Strata.desktop"
       install -Dm644 "$__strata_src/io.github.lgse.Strata.svg" \
         "$HOME/.local/share/icons/hicolor/scalable/apps/io.github.lgse.Strata.svg"
       update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
       gtk-update-icon-cache -qtf "$HOME/.local/share/icons/hicolor" >/dev/null 2>&1 || true
-      command -v strata >/dev/null 2>&1 && { log "Strata installed."; __strata_ok=1; }
+      [ -x "$STRATA_BIN" ] && { log "Strata installed."; __strata_ok=1; }
     fi
     rm -rf "$__strata_dir"
   fi
   [ -n "$__strata_ok" ] || warn "Strata install failed (network/checksum) - install manually from github.com/lgse/strata/releases."
 fi
-if command -v strata >/dev/null 2>&1; then
+if [ -x "$STRATA_BIN" ]; then
+  # An entry from an earlier run still points at the old "strata" name.
+  if [ -f "$HOME/.local/share/applications/io.github.lgse.Strata.desktop" ]; then
+    sed -i "s|^Exec=.*|Exec=$STRATA_BIN %U|" "$HOME/.local/share/applications/io.github.lgse.Strata.desktop"
+  fi
   xdg-mime default io.github.lgse.Strata.desktop inode/directory 2>/dev/null || true
   xdg-mime default io.github.lgse.Strata.desktop inode/mount-point 2>/dev/null || true
   mkdir -p "$HOME/.local/share/dbus-1/services"
   cat > "$HOME/.local/share/dbus-1/services/org.freedesktop.FileManager1.service" <<STRATA_DBUS_EOF
 [D-BUS Service]
 Name=org.freedesktop.FileManager1
-Exec=$HOME/.local/bin/strata --gapplication-service
+Exec=$STRATA_BIN --gapplication-service
 STRATA_DBUS_EOF
 fi
 
