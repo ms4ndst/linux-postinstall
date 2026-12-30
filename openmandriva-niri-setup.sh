@@ -1217,7 +1217,7 @@ cat > "$CONF/fastfetch/config.jsonc" <<'EOF'
   "logo": { "type": "builtin" },
   "modules": [
     "title", "separator", "os", "host", "kernel", "uptime",
-    "packages", "shell", "wm", "terminal", "cpu", "memory", "break", "colors"
+    "packages", "shell", "wm", "terminal", "cpu", "gpu", "memory", "disk", "break", "colors"
   ]
 }
 EOF
