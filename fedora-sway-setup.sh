@@ -3951,6 +3951,8 @@ for _tn, _t in TOKYO_THEMES.items():
 # readouts, pressed-in wells hold the desktops and the clock. Slate for
 # ordinary fills, and a single orange kept for what is on or needs attention.
 # Like the Japan themes: own layout and stylesheet, module definitions from v7.2.
+# The look is inspired by a dashboard design in a video by ux_surgery; the bar
+# layout, the code and the dark version are this repo's own.
 SOFT_PARENT = "v7.2"
 
 SOFT_THEMES = {
