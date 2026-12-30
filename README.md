@@ -1532,6 +1532,7 @@ Most labels are one character, usually short for a longer word.
 | 用 | use | 使用 *shiyō*, usage | Claude plan usage: 5-hour · 7-day |
 | 算 | calculate | 計算 *keisan*, calculation | CPU load |
 | 記 | record, write down | 記憶 *kioku*, memory | Memory in use |
+| 庫 | storehouse | 倉庫 *sōko*, storehouse | Disk space in use (turns the warning colour from 80%) |
 | 音 | sound | 音量 *onryō*, volume | Volume |
 | 網 | net | 通信網 *tsūshinmō*, communications network | Network name |
 | 電 | electricity | 電池 *denchi*, battery | Battery level |

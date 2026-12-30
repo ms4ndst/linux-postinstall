@@ -2744,7 +2744,7 @@ TOKYO_PARENT = "v7.2"
 # all at once (Koenji's sharp corners, Awa's stitched borders).
 TOKYO_PILL_SEL = (
     "#custom-place, #workspaces, #mpris, #clock, #custom-weather, "
-    "#custom-hayabune, #custom-claude-context, #cpu, #memory, #pulseaudio, "
+    "#custom-hayabune, #custom-claude-context, #cpu, #memory, #disk, #pulseaudio, "
     "#network, #battery, #bluetooth, #custom-power-profile, "
     "#custom-notification-silencing-indicator, #custom-caffeine, "
     "#custom-update, #custom-tray-arrow, #tray")
@@ -2995,6 +2995,7 @@ TOKYO_THEMES = {
 #custom-claude-context { background: #5fe3ff; color: #14112b; }
 #cpu { background: #7ee081; color: #14112b; }
 #memory { background: #6cc8ff; color: #14112b; }
+#disk { background: #3ad6b0; color: #14112b; }
 #pulseaudio { background: #b48cff; color: #14112b; }
 #network { background: #ff8fc7; color: #14112b; }
 #battery { background: #ff9a3c; color: #14112b; }
@@ -3061,6 +3062,7 @@ TOKYO_THEMES = {
 #custom-claude-context { background: #dccaff; color: #3a2352; }
 #cpu { background: #b5f0d0; color: #3a2352; }
 #memory { background: #b9e6ff; color: #3a2352; }
+#disk { background: #a9eef0; color: #3a2352; }
 #pulseaudio { background: #ffd0b3; color: #3a2352; }
 #network { background: #e3f5a8; color: #3a2352; }
 #battery { background: #ffc4e1; color: #3a2352; }
@@ -3579,6 +3581,7 @@ TOKYO_THEMES = {
 #custom-claude-context { border-color: #b07aff; box-shadow: 0 0 6px alpha(#b07aff, 0.55); }
 #cpu { border-color: #3fe0ff; box-shadow: 0 0 6px alpha(#3fe0ff, 0.55); }
 #memory { border-color: #5ff0a0; box-shadow: 0 0 6px alpha(#5ff0a0, 0.55); }
+#disk { border-color: #ffffff; box-shadow: 0 0 6px alpha(#ffffff, 0.55); }
 #pulseaudio { border-color: #ffa04f; box-shadow: 0 0 6px alpha(#ffa04f, 0.55); }
 #network { border-color: #5f8fff; box-shadow: 0 0 6px alpha(#5f8fff, 0.55); }
 #battery { border-color: #ff4f7a; box-shadow: 0 0 6px alpha(#ff4f7a, 0.55); }
@@ -3750,6 +3753,7 @@ TOKYO_THEMES = {
 #custom-claude-context { box-shadow: 0 0 7px alpha(#a890f0, 0.7); }
 #cpu { box-shadow: 0 0 7px alpha(#8fd8f8, 0.7); }
 #memory { box-shadow: 0 0 7px alpha(#6fd0a8, 0.7); }
+#disk { box-shadow: 0 0 7px alpha(#ff6a8a, 0.7); }
 #pulseaudio { box-shadow: 0 0 7px alpha(#ffa86a, 0.7); }
 #network { box-shadow: 0 0 7px alpha(#4f8ae0, 0.7); }
 #battery { box-shadow: 0 0 7px alpha(#ff9fd0, 0.7); }
@@ -3898,7 +3902,8 @@ TOKYO_THEMES = {
     },
 }
 
-TOKYO_STATS = ["custom/weather", "custom/hayabune", "custom/claude-context", "cpu", "memory", "pulseaudio", "network",
+TOKYO_STATS = ["custom/weather", "custom/hayabune", "custom/claude-context", "cpu", "memory", "disk", "pulseaudio",
+               "network",
                "battery", "bluetooth", "custom/power-profile",
                "custom/notification-silencing-indicator", "custom/caffeine",
                "custom/update"]
@@ -4012,6 +4017,7 @@ TOKYO_CSS_CAPSULES = """
 #custom-claude-context,
 #cpu,
 #memory,
+#disk,
 #pulseaudio,
 #network,
 #battery,
@@ -4047,6 +4053,7 @@ TOKYO_CSS_PILLS = """
 #custom-claude-context,
 #cpu,
 #memory,
+#disk,
 #pulseaudio,
 #network,
 #battery,
@@ -4142,6 +4149,15 @@ def tokyo_config(cfg, name):
     cfg.setdefault("cpu", {})["format"] = k("算") + " {usage}%"
     mem = cfg.setdefault("memory", {})
     mem["format"] = k("記") + " {percentage}%"
+    # Disk: 庫 (storehouse) and the root filesystem's use; the warning colour
+    # from 80% used, like the disk gauge on the other themes (3f2b)
+    cfg["disk"] = {
+        "interval": 30,
+        "path": "/",
+        "format": k("庫") + " {percentage_used}%",
+        "tooltip-format": "{path}: {used} of {total} used ({percentage_used}%), {free} free",
+        "states": {"warning": 80},
+    }
     pa = cfg.setdefault("pulseaudio", {})
     pa["format"] = k("音") + " {volume}%"
     pa["format-bluetooth"] = k("音") + " {volume}%"
@@ -4224,12 +4240,21 @@ for _tn, _t in TOKYO_THEMES.items():
         "@@CAF_PAD@@", "8px" if _t["layout"] == "capsules" else "11px")
     # The universal "meeting soon" colour (yellow) is unreadable on the light
     # pills: keep the pill's own text colour there; the minutes say enough.
-    _hb_fg = re.search(r"#custom-hayabune \{[^}]*color: ([^;]+);", _t.get("extra_css", ""))
+    _hb_fg = re.search(r"#custom-hayabune \{[^}]*(?<![-\w])color: ([^;]+);", _t.get("extra_css", ""))
     _hb_fg = _hb_fg.group(1) if _hb_fg else _t["css"].get("R_FG", _t["css"].get("PILL_FG"))
     if _hb_fg:
         THEME_CSS_PATCHES[_tn] += (
             "window#waybar #custom-hayabune.soon,\n"
             "window#waybar #custom-hayabune.now {\n  color: %s;\n}\n" % _hb_fg)
+    # The universal disk gauge (WORKSPACE_STATES_CSS) colours #disk with the
+    # palette text, which vanishes on the light pills and capsules: keep the
+    # pill's own text colour, and this theme's WARN from 80% used.
+    _dk_fg = re.search(r"#disk \{[^}]*(?<![-\w])color: ([^;]+);", _t.get("extra_css", ""))
+    _dk_fg = _dk_fg.group(1) if _dk_fg else _t["css"].get("R_FG", _t["css"].get("PILL_FG"))
+    THEME_CSS_PATCHES[_tn] += (
+        "window#waybar #disk {\n  color: %s;\n}\n"
+        "window#waybar #disk.warning,\n"
+        "window#waybar #disk.critical {\n  color: %s;\n}\n" % (_dk_fg, _t["css"]["WARN"]))
 
 
 def process_theme(src_dir, name, category="HANCORE"):
